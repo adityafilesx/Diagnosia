@@ -199,7 +199,7 @@ def per_path_value(rule_name: str, name: str) -> Callable:
 
 def account_key(user, address: str) -> str:
     """Whose allowance a call uses. In judge mode every judge shares one demo account, so each address
-    gets its own; the deployment's daily AI budget (DIAGNOSIA_AI_DAILY_TOKENS) still caps them all."""
+    gets its own; the deployment's daily AI budget (CURAI_AI_DAILY_TOKENS) still caps them all."""
     key = f"user:{user['id']}"
     return f"{key}:{address}" if judge_mode_active() else key
 

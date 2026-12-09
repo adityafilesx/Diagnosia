@@ -36,18 +36,18 @@ per account and address in judge mode, so one busy judge doesn't use up the othe
 1. **Key ring.** Make one, outside the repository:
 
    ```bash
-   python -m backend.operator_cli generate-key --path ~/diagnosia-render-keys/document-keys.json
+   python -m backend.operator_cli generate-key --path ~/curai-render-keys/document-keys.json
    ```
 
    Keep a copy. You upload its contents in step 3. Never commit it.
 2. **Sarvam.** Confirm your Sarvam workspace is set to zero data retention and opted out of model
-   training. Only then set `DIAGNOSIA_SARVAM_SIGNED_OFF_BY` (step 3): its value is recorded as your
+   training. Only then set `CURAI_SARVAM_SIGNED_OFF_BY` (step 3): its value is recorded as your
    sign-off. Without it, Sarvam stays off and Hindi uses the Edge voices.
 
 ## In the Render dashboard
 
 1. **New → Blueprint**, pick the repository and the branch with this work. Render reads `render.yaml`
-   and creates one free web service called `diagnosia`.
+   and creates one free web service called `curai`.
 2. When it asks for the values marked `sync: false`, fill in:
 
    | Environment variable | What |
@@ -55,11 +55,11 @@ per account and address in judge mode, so one busy judge doesn't use up the othe
    | `GROQ_API_KEY` | Your Groq key |
    | `GEMINI_API_KEY` | Your Gemini key |
    | `SARVAM_API_KEY` | Your Sarvam key |
-   | `DIAGNOSIA_SARVAM_SIGNED_OFF_BY` | Your name, only after step 2 above |
+   | `CURAI_SARVAM_SIGNED_OFF_BY` | Your name, only after step 2 above |
 
-   `render.yaml` already sets the rest: `PYTHON_VERSION`, `DIAGNOSIA_ENV`, `DIAGNOSIA_HTTPS`,
-   `DIAGNOSIA_DEMO_MODE`, `DIAGNOSIA_DEMO_OUTSIDE_DEVELOPMENT`, `DIAGNOSIA_JUDGE_MODE`,
-   `DIAGNOSIA_DEMO_PATIENTS`, `DIAGNOSIA_AI_DAILY_TOKENS` and `DIAGNOSIA_DOCUMENT_KEY_SOURCE`.
+   `render.yaml` already sets the rest: `PYTHON_VERSION`, `CURAI_ENV`, `CURAI_HTTPS`,
+   `CURAI_DEMO_MODE`, `CURAI_DEMO_OUTSIDE_DEVELOPMENT`, `CURAI_JUDGE_MODE`,
+   `CURAI_DEMO_PATIENTS`, `CURAI_AI_DAILY_TOKENS` and `CURAI_DOCUMENT_KEY_SOURCE`.
 3. **Environment → Secret Files → Add Secret File.** Filename `document-keys.json`; contents: paste the
    key ring file. Save (this redeploys).
 4. Wait for the deploy. In the logs, the build ends with `Demo settings restored.`, and the boot says
@@ -69,7 +69,7 @@ per account and address in judge mode, so one busy judge doesn't use up the othe
 6. Open the home page, click a tool, and check it opens signed in with the yellow line
    "Demo: made-up patients only".
 
-`DIAGNOSIA_AI_DAILY_TOKENS` is 15,000,000: about 40 judges each running every tool, with retries. Groq's
+`CURAI_AI_DAILY_TOKENS` is 15,000,000: about 40 judges each running every tool, with retries. Groq's
 and Gemini's own free limits usually run out first; the app then falls back between them.
 
 ## Keep it awake during judging
@@ -85,7 +85,7 @@ Start it an hour before judging. The first ping may wait about two minutes while
 ## After judging: turn judge mode off
 
 1. Pause or delete the monitor, so the free hours aren't used up.
-2. In Render, **Environment**: set `DIAGNOSIA_JUDGE_MODE` to `0` and save. The service rebuilds and
+2. In Render, **Environment**: set `CURAI_JUDGE_MODE` to `0` and save. The service rebuilds and
    redeploys with an empty database: no demo accounts, the demo door answers "Not Found", and the home
    page links go back to the sign-in page. (The off deploy is built to succeed on purpose: a failed
    deploy on Render leaves the previous one, with judge mode on, running.) Check that

@@ -9,7 +9,7 @@
             var match = TOOL_LINK.exec(link.getAttribute('href'));
             if (match) link.setAttribute('href', '/demo/open?tool=' + encodeURIComponent(match[1]));
         });
-        // "Open Diagnosia" would ask for a sign-in; in the demo it leads to the six tools instead.
+        // "Open Curai" would ask for a sign-in; in the demo it leads to the six tools instead.
         document.querySelectorAll('a.use-now[href="care.html"]').forEach(function (link) {
             link.setAttribute('href', '#How-It-works');
         });

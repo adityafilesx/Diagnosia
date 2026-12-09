@@ -10,7 +10,7 @@ from backend.synthetic import seed_accounts
 @pytest.fixture
 def deployed(client, monkeypatch):
     monkeypatch.setattr(settings, "environment", "production")
-    monkeypatch.setattr(settings, "cookie_secure", True)  # DIAGNOSIA_HTTPS=1
+    monkeypatch.setattr(settings, "cookie_secure", True)  # CURAI_HTTPS=1
     monkeypatch.setattr(settings, "demo_mode", True)
     monkeypatch.setattr(settings, "demo_outside_development", True)
     monkeypatch.setattr(settings, "allow_real_patient_data", False)

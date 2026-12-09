@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 
 # The key ring arrives as a Render Secret File, which may be readable by others. deploy_boot copies it
 # here, outside the repository, readable by this user only.
-export DIAGNOSIA_DOCUMENT_KEY_FILE="${DIAGNOSIA_DOCUMENT_KEY_FILE:-$HOME/.diagnosia/document-keys.json}"
+export CURAI_DOCUMENT_KEY_FILE="${CURAI_DOCUMENT_KEY_FILE:-$HOME/.curai/document-keys.json}"
 
 python -m backend.deploy_boot
 

@@ -48,7 +48,7 @@ def demo_accounts(judging):
 def test_judge_mode_refuses_to_start_without_demo_mode(monkeypatch):
     monkeypatch.setattr(settings, "judge_mode", True)
     monkeypatch.setattr(settings, "demo_mode", False)
-    with pytest.raises(RuntimeError, match="DIAGNOSIA_JUDGE_MODE"):
+    with pytest.raises(RuntimeError, match="CURAI_JUDGE_MODE"):
         safety.assert_safe_to_start(connect())
 
 
@@ -56,7 +56,7 @@ def test_judge_mode_refuses_to_start_with_real_patient_data(client, monkeypatch)
     monkeypatch.setattr(settings, "judge_mode", True)
     monkeypatch.setattr(settings, "demo_mode", True)
     monkeypatch.setattr(settings, "allow_real_patient_data", True)
-    with pytest.raises(RuntimeError, match="DIAGNOSIA_JUDGE_MODE"):
+    with pytest.raises(RuntimeError, match="CURAI_JUDGE_MODE"):
         safety.assert_safe_to_start(connect())
 
 

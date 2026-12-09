@@ -15,7 +15,7 @@ from typing import Dict, List
 
 from backend.integrations import graph
 
-logger = logging.getLogger("diagnosia.referralloop")
+logger = logging.getLogger("curai.referralloop")
 
 TERMINAL = ("closed", "cancelled")
 WAITING = ("sent", "acknowledged", "accepted")

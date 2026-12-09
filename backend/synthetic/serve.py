@@ -69,7 +69,7 @@ def dev_certificate(folder: Path, addresses: List[str]) -> Tuple[Path, Path]:
             return cert_path, key_path
     private_files.create_private_dir(folder)
     key = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Diagnosia development")])
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Curai development")])
     now = datetime.datetime.now(datetime.timezone.utc)
     alternative = [x509.DNSName("localhost")] + [x509.IPAddress(ipaddress.ip_address(item)) for item in wanted]
     cert = (

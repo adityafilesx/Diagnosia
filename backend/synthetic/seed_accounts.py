@@ -30,7 +30,7 @@ from backend.records.store import now_iso
 # One shared password keeps manual testing quick. These accounts exist only on a synthetic
 # database: a local development one, or a judge-mode demo whose made-up data is wiped on restart.
 PASSWORD = "Synthetic-demo-only-1"
-# The seed talks to the app through its own API. Over https, because with DIAGNOSIA_HTTPS=1 the
+# The seed talks to the app through its own API. Over https, because with CURAI_HTTPS=1 the
 # session cookie is Secure and a client only sends it back on an https address.
 BASE_URL = "https://testserver"
 ORGANIZATION = "Synthetic Test Hospital"

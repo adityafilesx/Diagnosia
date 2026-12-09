@@ -8,7 +8,7 @@ an empty database. This puts back what a judge needs, and is safe to run again o
 2. Creates or upgrades the database (the numbered migrations).
 3. Seeds the made-up staff and patients, if they are not there.
 4. Turns every tool on and the Sarvam switch on, as Settings would.
-5. Records the Sarvam terms sign-off ONLY when DIAGNOSIA_SARVAM_SIGNED_OFF_BY names the person who
+5. Records the Sarvam terms sign-off ONLY when CURAI_SARVAM_SIGNED_OFF_BY names the person who
    confirmed the Sarvam workspace keeps no data and does not train on it. It is that person's decision;
    this only writes it down. Without the name, Sarvam stays off and the earlier voices are used.
 
@@ -33,22 +33,22 @@ from backend.db import connect, init_db
 from backend.private_files import create_private_dir, make_private
 from backend.records.store import dumps, now_iso
 
-KEY_SOURCE = "DIAGNOSIA_DOCUMENT_KEY_SOURCE"
-SIGNED_OFF_BY = "DIAGNOSIA_SARVAM_SIGNED_OFF_BY"
-SEED_PATIENTS = "DIAGNOSIA_DEMO_PATIENTS"
+KEY_SOURCE = "CURAI_DOCUMENT_KEY_SOURCE"
+SIGNED_OFF_BY = "CURAI_SARVAM_SIGNED_OFF_BY"
+SEED_PATIENTS = "CURAI_DEMO_PATIENTS"
 SARVAM_DECISION = (
     "Sarvam workspace set to zero data retention and opted out of model training, confirmed by the signer "
-    "and recorded at boot from the host's DIAGNOSIA_SARVAM_SIGNED_OFF_BY"
+    "and recorded at boot from the host's CURAI_SARVAM_SIGNED_OFF_BY"
 )
 
 
 def copy_key_ring() -> bool:
     source = os.environ.get(KEY_SOURCE, "").strip()
     if not source:
-        return True  # the key ring is already where DIAGNOSIA_DOCUMENT_KEY_FILE says
+        return True  # the key ring is already where CURAI_DOCUMENT_KEY_FILE says
     source_path, target = Path(source), Path(settings.document_key_file)
     if not settings.document_key_file:
-        print(f"{KEY_SOURCE} is set, but DIAGNOSIA_DOCUMENT_KEY_FILE does not say where to put it.", file=sys.stderr)
+        print(f"{KEY_SOURCE} is set, but CURAI_DOCUMENT_KEY_FILE does not say where to put it.", file=sys.stderr)
         return False
     if not source_path.is_file():
         print(f"{KEY_SOURCE} names a file that does not exist. Upload the key ring as a secret file.", file=sys.stderr)
@@ -106,7 +106,7 @@ def main(patients: int = 0, with_login: int = 0, build: bool = False) -> int:
     if not judge_mode_active():
         # Turning judge mode off must deploy cleanly: a failed deploy would leave the previous one, with
         # judge mode on, still serving. So: no demo data, nobody to sign in as, the demo door closed.
-        print("Judge mode is off (it needs DIAGNOSIA_JUDGE_MODE=1, demo mode on, made-up patients only), so no demo data was seeded.")
+        print("Judge mode is off (it needs CURAI_JUDGE_MODE=1, demo mode on, made-up patients only), so no demo data was seeded.")
         return 0
     patients = patients or int(os.environ.get(SEED_PATIENTS, "60"))
     with_login = with_login or max(8, patients // 2)

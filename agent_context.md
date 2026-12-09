@@ -1,4 +1,4 @@
-# Agent context: Diagnosia
+# Agent context: Curai
 
 Read this first. It tells you what this project is, how it's built, what you must never
 break, and what's still unfinished. Where it disagrees with the code, trust the code and fix
@@ -6,13 +6,14 @@ this file.
 
 ## What it is
 
-**The project is called Diagnosia.** It was briefly renamed Curai in November 2026, and the name was
-changed back on the `iiitd` branch. The domain curai.in and the public contact support@curai.in were
-kept. Settings are `DIAGNOSIA_*` (the short-lived `CURAI_*` names are no longer read), the default
-database is `backend/storage/diagnosia.db`, and the session cookie is `diagnosia_session`. Use
-"Diagnosia" in everything new.
+**The project is called Curai.** It was first called Diagnosia, renamed Curai in November 2026,
+renamed back to Diagnosia on the `iiitd` branch, and named Curai again in December 2026 (branch
+`feature/rename-to-curai`). The domain is curai.in and the public contact support@curai.in.
+Settings are `CURAI_*` (the `DIAGNOSIA_*` names are no longer read), the default database is
+`backend/storage/curai.db`, and the session cookie is `curai_session`. Use "Curai" in everything new.
+The GitHub repository is still named `Diagnosia`.
 
-Diagnosia is an AI-powered healthcare platform for India that brings patient records, medical
+Curai is an AI-powered healthcare platform for India that brings patient records, medical
 history and clinical tools together in one place. It helps doctors make better-informed decisions
 and manage their workflows more efficiently, so care is more connected, organised and intelligent.
 It started as a school project in 2023 and is being launched as a startup. India has too few
@@ -126,7 +127,7 @@ Handwriting reading is the risky part, so **nothing is explained until the patie
 3. `medicines.py` checks each name against a list of about 250,000 Indian medicines (rapidfuzz).
    Found, close ("Did you mean ...?") or not found. It only flags names. It **never changes** what
    was read. A "clear" name that isn't in the list is downgraded to "unsure". With no list installed
-   (`DIAGNOSIA_MEDICINE_LIST`, default under `datasets/`) every name is `unchecked`: the card says "We could
+   (`CURAI_MEDICINE_LIST`, default under `datasets/`) every name is `unchecked`: the card says "We could
    not check this name against a list", the tool shows a banner (`medicine_list_ready` in the config,
    `names_checked` on the reading), and `/readyz` lists the warning `medicine_list_missing`. CI runs the
    real checker on `backend/tests/fixtures/medicine_list_fixture.csv`, which holds invented names only.
@@ -165,7 +166,7 @@ The photo isn't stored. A consent box says it goes to outside AI services, and e
 - Six specialty forms live in `forms/*.json`: general medicine, dermatology, cardiology, orthopedics, ENT and pediatrics (no form builder).
 - Reception creates a **one-interview link** for each patient. The patient needs no account. The
   link stops working when the interview ends, after 24 hours unopened, or 2 hours after it starts
-  (`DIAGNOSIA_DIAGNOFAST_LINK_HOURS`, `DIAGNOSIA_DIAGNOFAST_INTERVIEW_HOURS`). Only a hash of each link is stored.
+  (`CURAI_DIAGNOFAST_LINK_HOURS`, `CURAI_DIAGNOFAST_INTERVIEW_HOURS`). Only a hash of each link is stored.
   A reload carries on at the current question. An answer is saved only if its question is still
   open, and the page's `answer_key` makes a retry return the stored reply instead of saving twice.
 - `intake.html` without a token opens the self-service specialty grid when
@@ -200,7 +201,7 @@ The photo isn't stored. A consent box says it goes to outside AI services, and e
   clinicians, which every staff screen polls every 5 seconds (`GET /api/diagnofast/alerts`) and shows as
   a banner until someone marks it seen. "Tell reception" raises the same kind of banner.
 - Voice: Edge neural voices read questions in Indian English (Neerja) and Hindi (Swara).
-  `DIAGNOSIA_NEURAL_TTS=0` disables this service. After an 8-second neural timeout, English
+  `CURAI_NEURAL_TTS=0` disables this service. After an 8-second neural timeout, English
   can use Groq WAV and Hindi uses the browser. Browser voice and typing remain fallbacks.
 - The two-column interview shows live browser recognition and optional answer chips. Recordings
   stop at 28 seconds. Where live recognition is unavailable or incomplete, Groq prepares a
@@ -255,9 +256,9 @@ The photo isn't stored. A consent box says it goes to outside AI services, and e
 - Every answer carries a content-security-policy (`backend/app.py`): strict for `care.html` and
   `intake.html`, and for the public pages each inline script is allowed by the hash of its text, worked
   out at start-up. Don't add inline event handlers, `<object>` tags or scripts from other sites. HSTS is
-  sent when `DIAGNOSIA_HTTPS=1`.
-- A session ends after 30 idle minutes (`DIAGNOSIA_SESSION_IDLE_MINUTES`, sliding, migration 14). The
-  workspace marks requests made with no recent input as background (`X-Diagnosia-Background`), so timed
+  sent when `CURAI_HTTPS=1`.
+- A session ends after 30 idle minutes (`CURAI_SESSION_IDLE_MINUTES`, sliding, migration 14). The
+  workspace marks requests made with no recent input as background (`X-Curai-Background`), so timed
   refreshes don't keep a session alive; a new timed request that is real use passes `active: true` to `api()`.
 - Page text from patients and from the AI goes in with `textContent`, never `innerHTML`.
 - Only `web/` is served. Don't add routes that serve other folders.
@@ -341,7 +342,7 @@ Known gaps of the add-ons:
   backend/requirements-integrations.txt` (the driver), restart the server, turn on the Neo4j switch in
   Settings, then `python -m backend.operator_cli graph-rebuild`. The container has no data volume, so
   the copy goes when the container is removed; rebuild it from SQLite with the same command.
-- Live tests are deselected by `pytest.ini`. Run them with `DIAGNOSIA_LIVE_TESTS=1` and `-m live`.
+- Live tests are deselected by `pytest.ini`. Run them with `CURAI_LIVE_TESTS=1` and `-m live`.
 - `test_patient_pack.py` used to fail now and then in a full run (a race with the app's background loop);
   it hasn't since the Neo4j pass moved to the delivery loop, but watch it.
 
@@ -395,11 +396,12 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
 - **`iiitd` is the working branch** for the IIITD hackathon. It sits on top of `main` (the Curai rename
   and about 40 hardening changes, then the add-ons above). The owner may make it GitHub's default branch;
   until the team says otherwise, branch from and open pull requests into `iiitd` for hackathon work.
-- **The name is Diagnosia again** on `iiitd` (see "What it is"). The rename back covered text,
-  `DIAGNOSIA_*` settings, logger names, the cookie, the `X-Diagnosia-Background` header and the logos
-  (`web/icons/diagnosia-logo.png` and `web/images/logo_inv.svg`, restored from before the Curai rename,
-  at their original 155 by 34 size). Still saying Curai: `BUILD.pdf` and the decks in `pitch/`, which are
-  binary, and the GitHub repository name.
+- **The name is Curai** (see "What it is"). The December 2026 rename covered text, `CURAI_*`
+  settings, logger names, the cookie, the `X-Curai-Background` header and the logos
+  (`web/icons/curai-logo.png` and `web/images/logo_inv.svg`, restored from the first Curai rename, at
+  114 by 34). The Render service in `render.yaml` keeps the name `diagnosia` so its address doesn't
+  change. Still saying Diagnosia: `BUILD.pdf` and parts of the decks in `pitch/`, which are binary,
+  and the GitHub repository name.
 - **Open work, in order:**
   1. **Meko memory per patient** (built on the old `main`, not yet on `iiitd`). Each finished pack record
      is also saved to the patient's datapack memory with `{"pack_item": id, "source_type": kind}`
@@ -423,12 +425,12 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
 
 - **SQLite contention.** One writer at a time. A request that has written anything (an audit row
   counts) holds the lock until it commits, so routes call `db.release(db)` before a slow outside call
-  (AI, speech, Meko). A lock not had within `DIAGNOSIA_DB_BUSY_SECONDS` is a plain 503.
+  (AI, speech, Meko). A lock not had within `CURAI_DB_BUSY_SECONDS` is a plain 503.
   `python -m backend.synthetic.load_test` measures it; the PostgreSQL threshold and numbers are in
   `docs/BASELINES.md`. Do the same in any new route that calls the AI after writing.
 - **Hosting.** Netlify can't run this backend. The `Dockerfile` runs it on any container host with
   HTTPS and a disk at `/data`; `docs/DEPLOY.md` has the steps. One instance, one worker.
-- **Judge mode** (`DIAGNOSIA_JUDGE_MODE=1`, `backend/judge.py`): a public demo for the IIITD judges on
+- **Judge mode** (`CURAI_JUDGE_MODE=1`, `backend/judge.py`): a public demo for the IIITD judges on
   Render's free tier (`render.yaml`, `docs/DEPLOY_RENDER.md`). `/demo/open?tool=<catalogue id>` starts a
   normal session for a seeded account (doctor07, a verified non-admin GP, for the five staff tools;
   patient007 for the Prescription Analyzer) and lands on that tool with patient007's chart open.
@@ -436,7 +438,7 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
   data off, or the app refuses to start; off, both routes are 404 / "off". AI limits are keyed per
   account and address while it is on. `backend/deploy_boot.py` seeds in the build (the free disk is
   wiped on every boot) and restores settings and the key ring at boot; the Sarvam sign-off is recorded
-  only from `DIAGNOSIA_SARVAM_SIGNED_OFF_BY`, which the owner sets. Never run it with real data.
+  only from `CURAI_SARVAM_SIGNED_OFF_BY`, which the owner sets. Never run it with real data.
 - **The microphone needs HTTPS.** Browsers expose it only on `https` or `localhost`. A phone opening the
   laptop's `http://192.168.x.x:8000` gets no microphone at all (this was the "mic not working" report of
   22 Nov). For phones on the Wi-Fi, run `python -m backend.synthetic.serve --host 0.0.0.0 --https`
@@ -444,7 +446,7 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
 - **Rate limits and the AI budget.** The kiosk, the patient interview routes, sign-up and login (per
   address), and every signed-in AI route (per account, plus a shared daily quota) are limited
   (`ratelimit.py`, counted in SQLite). `llm.ask` refuses once the deployment's daily tokens
-  (`DIAGNOSIA_AI_DAILY_TOKENS`) or spend (`DIAGNOSIA_AI_DAILY_SPEND_USD`, priced from `DIAGNOSIA_AI_PRICES`) are
+  (`CURAI_AI_DAILY_TOKENS`) or spend (`CURAI_AI_DAILY_SPEND_USD`, priced from `CURAI_AI_PRICES`) are
   used up. Each AI attempt records its token counts; `operator_cli ai-usage --days 7` prints use and
   cost per tool. Speech transcription isn't counted in the token budget yet. Seeding scripts lift the
   limits for themselves with `ratelimit.suspended()`. Behind a reverse proxy,
@@ -460,7 +462,7 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
   reading cost. Measure it with `ai_eval/run_eval.py --twice` before switching it on.
 - **Live on both, lightly.** A Hindi interview and a synthetic prescription work on Groq and Gemini.
   Reading quality on real handwriting and real Hindi speech is untested. Run `backend/tests/live/`
-  with `DIAGNOSIA_LIVE_TESTS=1` after changing a model.
+  with `CURAI_LIVE_TESTS=1` after changing a model.
 - **Five tools use Gemini first** (`settings_store.READING_TOOLS`): prescription reading, explaining and planning the daily times, lab report reading, and the DiagnoFast interview turn, so patient interview answers go to Gemini first by default. Each has its own setting. The photo-reading choice came from a comparison on synthetic photos in `backend/tests/ai_eval/`. Re-run it when models change. `test_docs_match_code.py` fails if `docs/PLATFORM_SETUP.md` states a different count.
 - **Model choice.** Each tool's Groq model is a setting, and Gemini has one model for the other tools. A
   failed call goes to the other provider, or providers take turns (`ai.strategy`). With one provider,
@@ -477,7 +479,7 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
 ## Things that look wrong but aren't
 
 - Many tests patch `llm.ask`, `speech.speak` and the medicine list on purpose.
-- `curai.in`, `support@curai.in` and `data-wf-domain="curai.in"` stay after the rename back to Diagnosia.
+- `curai.in`, `support@curai.in` and `data-wf-domain="curai.in"` are the project's own domain and contact.
   The owner chose to keep the domain and contact. Don't "fix" them.
 
 ## Related

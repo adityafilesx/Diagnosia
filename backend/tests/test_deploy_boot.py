@@ -99,7 +99,7 @@ def test_the_key_ring_is_copied_somewhere_only_its_owner_can_read(host, monkeypa
     source = tmp_path_factory.mktemp("secrets") / "document-keys.json"
     source.write_text(key_file.read_text(encoding="utf-8"), encoding="utf-8")
     expose(source)  # a host's secret file may be readable by others
-    target = tmp_path_factory.mktemp("home") / ".diagnosia" / "document-keys.json"
+    target = tmp_path_factory.mktemp("home") / ".curai" / "document-keys.json"
     monkeypatch.setenv(deploy_boot.KEY_SOURCE, str(source))
     monkeypatch.setattr(settings, "document_key_file", str(target))
     assert _boot() == 0

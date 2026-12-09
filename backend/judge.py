@@ -4,7 +4,7 @@ For the IIITD hackathon judges, on a deployment holding made-up patients only. A
 /demo/open?tool=<id> gets an ordinary session (the same cookie and session table as a password
 sign-in) for one seeded account, then lands in the workspace on that tool.
 
-It takes effect only with DIAGNOSIA_JUDGE_MODE=1, demo mode on and real patient data off
+It takes effect only with CURAI_JUDGE_MODE=1, demo mode on and real patient data off
 (config.judge_mode_active); asked for without those, the app refuses to start (safety.py). Off, both
 routes answer as if they did not exist, so nothing can be opened.
 
@@ -80,7 +80,7 @@ def _address_limit(request: Request) -> None:
 @router.get("/demo/open", include_in_schema=False, dependencies=[Depends(_address_limit)])
 def open_tool(
     tool: str = Query(default="", max_length=40),
-    diagnosia_session: Optional[str] = Cookie(default=None),
+    curai_session: Optional[str] = Cookie(default=None),
     db: sqlite3.Connection = Depends(get_db),
 ) -> RedirectResponse:
     if not active() or tool not in TOOL_ACCOUNTS:
@@ -88,9 +88,9 @@ def open_tool(
     user = demo_account(db, TOOL_ACCOUNTS[tool])
     if user is None:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The demo accounts are not ready yet. Please try again in a minute.")
-    if diagnosia_session:
+    if curai_session:
         # Moving between tools swaps accounts. The old session goes, so none is left lying around.
-        db.execute("DELETE FROM sessions WHERE token_hash = ?", (auth.hash_token(diagnosia_session),))
+        db.execute("DELETE FROM sessions WHERE token_hash = ?", (auth.hash_token(curai_session),))
     response = RedirectResponse(f"/care.html#/{tool}", status_code=status.HTTP_303_SEE_OTHER)
     audit.record(db, user, "demo.open", resource_type="tool", resource_id=tool)
     auth.start_session(db, response, user["id"], user["role"])  # commits, before the redirect leaves

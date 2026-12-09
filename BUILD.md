@@ -1,6 +1,6 @@
-# Diagnosia: hackathon build plan
+# Curai: hackathon build plan
 
-**Diagnosia** is an AI healthcare platform for Indian hospitals. Six tools share one patient record. For
+**Curai** is an AI healthcare platform for Indian hospitals. Six tools share one patient record. For
 this hackathon we build on **DiagnoFast**, the tool that takes the patient's history before they see
 the doctor. We add two partner technologies: **Sarvam AI** for better Hindi and English speech, and
 **Neo4j** for graphs.
@@ -93,7 +93,7 @@ switched off by default, and with it off the app behaves exactly as before. With
 
 1. **Booking and link.** Reception books a made-up patient into a doctor's slot on a reception screen.
    Each booking gets a queue number for that doctor that day, and the department comes from the booking.
-   Diagnosia shows the interview link as an SMS or WhatsApp message in a **demo outbox**, to arrive at
+   Curai shows the interview link as an SMS or WhatsApp message in a **demo outbox**, to arrive at
    booking time or the evening before. No real message is sent, because no SMS provider is connected
    (`reminders/adapters.py` has none). The message is neutral and holds only the link. The kiosk and
    reception tablet stay as the fallback for patients without smartphones, elderly patients and walk-ins.
@@ -170,7 +170,7 @@ The buyer is the hospital or clinic.
 
 ## 4. Partner technology: Sarvam AI and Neo4j
 
-We are not using Arduino. Diagnosia is software that runs on the phones and tablets hospitals and
+We are not using Arduino. Curai is software that runs on the phones and tablets hospitals and
 patients already have.
 
 | Tech | The product need it solves | Where it goes |
