@@ -49,6 +49,10 @@ of them, including `doctor01@example.com`, the hospital's administrator. Treat e
 every account and ignores a stored one, because known faults could give someone who photographs a real
 prescription the wrong days.
 
+Two more things to know. A provider with no key in Render's environment uses whatever key a visitor saves in Settings, for
+everyone, so set the Groq, Gemini and Sarvam keys you use there. And visitors share accounts, so anything one types can be
+read by the next: tell judges to use made-up details only.
+
 If the demo has been changed, restart the service: it starts again from the seeded data.
 
 ## Before you start (once, on your computer)

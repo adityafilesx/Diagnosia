@@ -1,5 +1,9 @@
 # Curai: market readiness report
 
+> **Update, 24 December 2026.** Weekly and other non-daily doses (row A3) are **held, not fixed**. Medicine times and reminders are
+> behind a Settings switch that is off by default and always off with real patient data and in judge mode. The faults remain with it
+> on. Pillow 13.1.0, named below as the fix for CVE-2026-137940, was not on PyPI on 23 December. The rest is as first written.
+
 23 December 2026. Research and audit only: no code was changed.
 
 **How to read this.** Each section keeps three kinds of statement apart:
