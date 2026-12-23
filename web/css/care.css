@@ -837,6 +837,9 @@ button.big-done { min-height: 60px; min-width: 160px; font-size: var(--text-lg);
 .medicine-card strong { display: block; font-size: var(--text-md); }
 .medicine-card p { margin: var(--space-1) 0; }
 .medicine-card, .rx-written { overflow-wrap: anywhere; }
+/* The safety message is never smaller than the medicine lines under it. */
+.rx-held-message { margin: 0 0 var(--space-2); font-size: var(--text-md); }
+.rx-written .muted { font-size: inherit; }
 .medicine-card audio { display: block; width: 100%; margin-top: var(--space-2); }
 .medicine-card.with-photo { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 @media (min-width: 700px) { .medicine-card.with-photo { grid-template-columns: minmax(0, 1fr) minmax(0, 220px); } }

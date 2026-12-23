@@ -635,6 +635,9 @@ def explain_prescription(medicines: List[ConfirmedMedicine], language: Language,
         for medicine in medicines
         if not is_explainable(medicine)
     ]
+    if not settings_store.reminders_on():
+        codes, answered_by = held.purposes(explainable)
+        return {**held.explanation(explainable, codes, language), "explained_by": answered_by, "ask_pharmacist": ask_pharmacist}
     guidance = None
     explained_by = ""
     if explainable:
@@ -657,12 +660,9 @@ def explain_prescription(medicines: List[ConfirmedMedicine], language: Language,
         llm.forget_last_model()
         guidance = llm.ask(EXPLAIN_SYSTEM, request, Guidance, tool="prescription_explain").model_dump()
         explained_by = llm.last_model()  # before the planning call below, which may use another model
-    # Asked after the AI has answered, so a switch turned off meanwhile still counts. Held means the
-    # sentence, the schedule and the planning call below never happen.
-    if not settings_store.reminders_on():
-        entries = guidance["medicines"] if guidance else []
-        return {**held.explanation(explainable, entries, language), "explained_by": explained_by, "ask_pharmacist": ask_pharmacist}
-    if guidance:
+        if not settings_store.reminders_on():  # switched off while the AI was answering: its words are dropped
+            codes = [held.NOT_SURE] * len(explainable)
+            return {**held.explanation(explainable, codes, language), "explained_by": explained_by, "ask_pharmacist": ask_pharmacist}
         # Each sentence is checked against the prescription's own numbers, and shown beside the
         # rule-decoded directions. A sentence with a number the prescription doesn't give is replaced.
         guidance["medicines"] = crosscheck.check_guidance(guidance["medicines"], explainable, language)

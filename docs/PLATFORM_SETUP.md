@@ -81,7 +81,7 @@ says what is missing.
 | LabLens | Whether AI reads reports we can't read locally |
 | ReferralLoop | Suggested reply times |
 | Reminders | Hours a patient has to confirm |
-| Held features | Medicine times, schedule and reminders in the Prescription Analyzer, held for **patient safety**: known faults can set the wrong days or miss doses, so switch it on only with made-up patients. It stays off with real patient data. Also DiagnoFast's investigations to consider and the patient-pack brief and questions, held for regulatory review. Each starts off |
+| Held features | Medicine times, schedule and reminders in the Prescription Analyzer, held for **patient safety**: known faults can show a weekly medicine as daily, set the wrong days or miss doses, so switch it on only with made-up patients. It stays off with real patient data. Also DiagnoFast's investigations to consider and the patient-pack brief and questions, held for regulatory review. Each starts off |
 | Sarvam AI | On or off, the speech-to-text and voice models, the Hindi and English voices, the translation model. Needs a key and the `sarvam_terms` sign-off |
 | Neo4j | On or off. Needs `NEO4J_URI` and a password |
 | DiagnoFast add-ons | Graph follow-ups, the doctor-like interview, OPD bookings (with the status page and demo outbox), slot QR login, walk-in suggestions, review feedback. Each starts off |

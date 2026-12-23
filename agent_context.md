@@ -27,7 +27,7 @@ Six tools share one patient record, in the order of a visit:
 | Before | **DiagnoFast** | Doctors; patients answer | Interviews the patient by voice in their own language while they wait, fills the doctor's specialty form, adds past records from ABHA, and writes a one-page report | Built and tested live. ABHA is **simulated** |
 | During | **ClinScribe** | Clinicians | Turns a consultation into a draft note the clinician checks and signs | Pilot |
 | During | **LabLens** | Patients and clinicians | Reads lab reports into results a person confirms | Pilot, synthetic layouts only |
-| After | **Prescription Analyzer** | Patients | Reads a photo of a prescription, decodes shorthand, and says in plain Hindi or English, with audio, what each medicine is for, beside the doctor's own words. Schedules and reminders are held (off) | Built and tested live |
+| After | **Prescription Analyzer** | Patients | Reads a photo of a prescription and says in Hindi or English, with audio, what each medicine is commonly used for, beside the doctor's own words. Plain directions, schedules and reminders are held (off) | Built and tested live |
 | After | **ReferralLoop** | Doctors and specialists | Follows a referral from request to returned outcome | Pilot |
 | After | **DischargeCare** | Hospital teams and families | Turns a discharge plan into a family checklist and team tasks | Pilot |
 
@@ -119,10 +119,14 @@ for it. Never put a key in code, a test, a doc, a commit or a chat message.
 **Medicine times, schedules and reminders are held for patient safety** (24 Dec 2026), behind the Settings switch
 `features.prescription_reminders`, off by default. `settings_store.reminders_on()` is the only place that decides, and
 it says no with real patient data whatever the switch says. Off, `held.py` builds the `/read` and `/explain` answers
-from a list of allowed fields: the prescription's own words, the AI's purpose without any sentence about taking the
-medicine (`held.purpose_only`), and one message. The planning AI call isn't made and `/calendar` is a 403. On, the
+from a list of allowed fields: the prescription's own words, a purpose and one message. **No text the AI writes reaches
+the patient:** it picks one code per medicine from a closed list (`held.PURPOSES`) and the page shows Curai's own
+sentence. A code that is unknown, missing, repeated or for another name is `not_sure`, and so is every code when the
+AI fails, so the doctor's words always show. Never replace this with AI wording and a filter: that was tried and
+leaked. The page names every field we couldn't read, and shows the notes before the tick. The planning AI call isn't
+made and `/calendar` is a 403. On, the
 answers are what they were, faults included. Don't switch it on by default. Before real use, rebuild the schedule from
-exact phrases a doctor has approved. The message is a draft until a doctor and a Hindi speaker approve it. Everything
+exact phrases a doctor has approved. The message and the purpose sentences are drafts until a doctor and a Hindi speaker approve them. Everything
 below about schedules, days and the AI's "how to take" sentence describes the switch ON; tests of it use the
 `reminders_on` fixture.
 
@@ -130,7 +134,7 @@ Handwriting reading is the risky part, so **nothing is explained until the patie
 1. `/api/prescription/read` takes up to 4 photos of one prescription (front and back). A vision
    model (Gemini first, then Groq) returns a fixed structure, marking each field `clear`, `unsure` or
    `unreadable`. It's told never to guess.
-2. `shorthand.py` decodes OD, BD, TDS, HS, SOS, BBF, `1-0-1`, `x x 1` and so on with plain rules,
+2. With the switch on, `shorthand.py` decodes OD, BD, TDS, HS, SOS, BBF, `1-0-1`, `x x 1` and so on with plain rules,
    not AI. It returns nothing rather than guessing. A fixed schedule is withheld when the marks
    disagree with the written frequency, and SOS/PRN medicines never get a fixed time.
    `intervals.py` works out which **days** a medicine is for (weekly, alternate days, named days). A medicine
@@ -444,6 +448,7 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
 
 ## Known gaps and open work
 
+- **A patient pack leaves out a prescription's marks and notes.** "OD" with the note "every Sunday only" goes in as "OD".
 - **Non-daily medicines can still get a daily reminder when the reminders switch is on** (it is off by default). An independent check (23 December 2026) gave 474
   non-daily phrasings; 198 became daily, such as "wekly", "every 7-10 days", "सात दिन में एक बार" and "once a week"
   written only in the doctor's overall notes. So does methotrexate written only "OD": that needs a doctor-approved

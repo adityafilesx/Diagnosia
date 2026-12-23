@@ -14,7 +14,7 @@ a visit:
 | Before the visit | **DiagnoFast** | Doctors; patients answer | Takes the patient's history by voice in the waiting room and hands the doctor a one-page report. |
 | During the visit | **ClinScribe** | Clinicians | Turns a consultation into a draft note that the clinician checks and signs. |
 | During the visit | **LabLens** | Patients and clinicians | Reads a lab report into results a person confirms, and shows trends over time. |
-| After the visit | **Prescription Analyzer** | Patients | Reads a prescription photo and explains the confirmed medicines in plain Hindi or English. |
+| After the visit | **Prescription Analyzer** | Patients | Reads a prescription photo and says what each confirmed medicine is commonly used for, in Hindi or English, beside the doctor's own words. |
 | After the visit | **ReferralLoop** | Doctors and specialists | Follows a referral from request until the outcome is back and reviewed. |
 | After the visit | **DischargeCare** | Hospital teams and families | Turns a discharge plan into a family checklist and tracked team tasks. |
 
@@ -153,13 +153,13 @@ time.
 ### Prescription Analyzer
 
 The patient photographs the prescription. The AI reads it and marks each field
-as clear, unsure or unreadable, and is told never to guess. Plain rules, not
-AI, decode shorthand such as `1-0-1`, `OD`, `BD`, `TDS`, `HS` and `SOS`. Each
-name is checked against about 250,000 Indian medicine listings. The patient
+as clear, unsure or unreadable, and is told never to guess. Each name is checked against about 250,000 Indian medicine listings. The patient
 confirms each medicine; anything unconfirmed or unreadable goes on a list for
 the pharmacist and is never explained. For each confirmed medicine the patient
-sees what it is for, in plain Hindi or English with audio, and the doctor's
-directions exactly as written. It never changes a dose or suggests a substitute.
+sees what it is commonly used for, in Hindi or English with audio, and the
+doctor's directions as they were read. The AI only picks from a fixed list of
+uses, and the sentence shown is Curai's own. A direction that couldn't be read is
+named, with advice to ask a doctor or pharmacist. It never changes a dose or suggests a substitute.
 
 **Medicine times, schedules and reminders are held for patient safety.** The code
 exists behind a Settings switch that starts off, because known faults can set the
@@ -236,7 +236,7 @@ Curai began as a school project in 2023 and is being rebuilt as a startup.
 | Language models | Google Gemini and Groq, with automatic fallback, always through a fixed schema |
 | Speech | Edge neural voices for questions, Groq Whisper for transcription, browser speech as a fallback |
 | Urgent-symptom rules | Plain regular-expression rules in English, Hindi and romanised Hindi |
-| Prescription reading | Vision models, plain rules for shorthand, and fuzzy matching against Indian medicine listings |
+| Prescription reading | Vision models and fuzzy matching against Indian medicine listings |
 | Lab reports | Local PDF text parsing, with AI vision for scans only |
 | Security | Argon2 passwords, hashed sessions, AES-256-GCM document encryption, rate limits counted in SQLite |
 | Optional integrations | MongoDB Atlas (CareFlow timeline), YugabyteDB (AI run records), Meko (search index) |

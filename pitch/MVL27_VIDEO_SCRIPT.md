@@ -114,11 +114,11 @@ working app: upload a lesion photo, see the ranked result. Caption: "Survival
 > percent. Caught late, thirty-six.
 
 *[Prescription Analyzer, about 5 seconds. A phone photographs a handwritten
-prescription. "1-0-1" turns into "Morning: 1 · Night: 1", and a diet card slides
-in. Caption: "Only 1 in 8 patients properly understood their prescription.
+prescription. Each medicine appears with what it is commonly used for, beside the
+doctor's own words. Caption: "Only 1 in 8 patients properly understood their prescription.
 KEM Hospital study, Mumbai"]*
 
-> **C:** Our prescription analyzer explains prescriptions in plain language.
+> **C:** Our prescription analyzer tells patients what each medicine is for.
 
 *[OptiKinesis, about 6 seconds. A screen recording of the working app: a
 person moves the cursor with their head and blinks to click.]*
@@ -236,8 +236,8 @@ Health Dynamics of India 2022-23 · Peterson et al., West J Med 1992
   FOR DOCTORS                       FOR PATIENTS
   ┌───────────────────────┐         ┌───────────────────────┐
   │ DiagnoFast   ★ LEAD   │         │ Prescription Analyzer │
-  │ Voice history-taking  │         │ Prescriptions in      │
-  │ before the cabin      │         │ plain language        │
+  │ Voice history-taking  │         │ What each medicine    │
+  │ before the cabin      │         │ is for                │
   ├───────────────────────┤         ├───────────────────────┤
   │ Skin Cancer Detection │         │ OptiKinesis           │
   │ Early screening aid   │         │ Hands-free computer   │

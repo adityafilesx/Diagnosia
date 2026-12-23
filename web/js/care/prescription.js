@@ -23,14 +23,14 @@ const FIELD_WORDS = { name: 'name', dose: 'dose', frequency: 'how often', day_pa
 
 // When the photo was read twice and the readings disagree, both are shown. Neither is chosen:
 // the patient checks the paper.
-function otherReading(medicine) {
+function otherReading(medicine, fieldWords = FIELD_WORDS) {
     if (medicine.only_in_one_reading) {
         return h('p', {}, h('mark', {}, 'We read your photo twice and only one reading found this medicine. Check it against your prescription.'));
     }
     const different = Object.entries(medicine.differs || {});
     if (!different.length) return null;
     return h('p', {}, h('mark', {}, 'We read your photo twice and the readings differ. Check your prescription.'),
-        h('ul', {}, different.map(([key, value]) => h('li', {}, `${FIELD_WORDS[key] || key}: the other reading said "${value || 'nothing'}"`))));
+        h('ul', {}, different.map(([key, value]) => h('li', {}, `${fieldWords[key] || key}: the other reading said "${value || 'nothing'}"`))));
 }
 
 // The patient's own photos, shown beside each card so the reading can be compared with the paper.
@@ -60,6 +60,26 @@ function photoStrip() {
     }));
 }
 
+function tickBox(index) {
+    return h('label', { class: 'tick' }, h('input', { type: 'checkbox', 'data-index': index }), 'This matches my prescription');
+}
+
+// While reminders are held: every field on its own line, notes included, and each unread one named.
+function heldCard(medicine, index) {
+    const readable = Boolean(medicine.confirmable);
+    const doubtful = Object.keys(FIELD_WORDS).some((key) => medicine[key].legibility !== 'clear');
+    return h('div', { class: `medicine-card with-photo rx-written ${readable ? (doubtful ? 'unsure' : 'clear') : 'unreadable'}` },
+        h('div', {},
+            h('strong', {}, medicine.name.value || 'A medicine we could not read'),
+            nameCheck(medicine, HELD_BOTH),
+            writtenLines(medicine, HELD_BOTH),
+            medicine.name.value.trim() && medicineCheckText(medicine.match) && h('p', {}, medicineCheckText(medicine.match)),
+            readable ? null : h('p', {}, h('mark', {}, LEGIBILITY_NOTE.unreadable)),
+            otherReading(medicine, { ...FIELD_WORDS, day_pattern: 'marks' }),
+            readable && tickBox(index)),
+        photoStrip());
+}
+
 function medicineCard(medicine, index) {
     const worst = [medicine.name, medicine.frequency, medicine.dose, medicine.duration]
         .some((field) => field.legibility === 'unsure') ? 'unsure' : 'clear';
@@ -77,9 +97,7 @@ function medicineCard(medicine, index) {
             medicine.name.value.trim() && medicineCheckText(medicine.match) && h('p', {}, medicineCheckText(medicine.match)),
             LEGIBILITY_NOTE[state] && h('p', {}, h('mark', {}, LEGIBILITY_NOTE[state])),
             otherReading(medicine),
-            readable && h('label', { class: 'tick' },
-                h('input', { type: 'checkbox', 'data-index': index }),
-                'This matches my prescription')),
+            readable && tickBox(index)),
         photoStrip());
 }
 
@@ -214,29 +232,60 @@ function scheduleView(schedule, language, request, onHeld) {
 // words and nothing Curai worked out from them. The server decides, and sends only these fields.
 const HELD_WORDS = {
     'en-IN': {
-        heading: 'Your medicines', written: 'Written by your doctor', use: 'What it is for', whole: "Your doctor's notes",
-        next: 'Next appointment', pharmacist: 'Please ask your pharmacist or doctor about', listen: 'Listen', silent: 'Audio unavailable',
-        unsure: 'We are not sure we read this correctly. Check your prescription.',
+        heading: 'Your medicines', written: 'Written by your doctor', overall: 'For the whole prescription',
+        pharmacist: 'Please ask your pharmacist or doctor about', listen: 'Listen', silent: 'Audio unavailable',
+        unsure: 'We are not sure we read this correctly. Check it against your paper prescription.',
+        unread: "we couldn't read this. Ask your doctor or pharmacist before you take it.",
+        unreadOverall: "we couldn't read this. Ask your doctor or pharmacist before you take these medicines.",
         fields: { dose: 'Dose', frequency: 'How often', day_pattern: 'Marks', duration: 'How long', notes: 'Notes' },
+        whole: { doctor_notes: "Your doctor's notes", follow_up_date: 'Next appointment' },
     },
     'hi-IN': {
-        heading: 'आपकी दवाइयाँ', written: 'आपके डॉक्टर ने लिखा है', use: 'किस काम की है', whole: 'आपके डॉक्टर के नोट',
-        next: 'अगली मुलाक़ात', pharmacist: 'इनके बारे में अपने फार्मासिस्ट या डॉक्टर से पूछें', listen: 'सुनें', silent: 'आवाज़ उपलब्ध नहीं है',
-        unsure: 'हमें पक्का नहीं कि यह सही पढ़ा गया। अपने पर्चे से मिलाएँ।',
+        heading: 'आपकी दवाइयाँ', written: 'आपके डॉक्टर ने लिखा है', overall: 'पूरे पर्चे के लिए',
+        pharmacist: 'इनके बारे में अपने फार्मासिस्ट या डॉक्टर से पूछें', listen: 'सुनें', silent: 'आवाज़ उपलब्ध नहीं है',
+        unsure: 'हमें पक्का नहीं कि यह सही पढ़ा गया। इसे अपने काग़ज़ के पर्चे से मिलाएँ।',
+        unread: 'हम यह पढ़ नहीं पाए। लेने से पहले अपने डॉक्टर या फार्मासिस्ट से पूछें।',
+        unreadOverall: 'हम यह पढ़ नहीं पाए। ये दवाइयाँ लेने से पहले अपने डॉक्टर या फार्मासिस्ट से पूछें।',
         fields: { dose: 'खुराक', frequency: 'कितनी बार', day_pattern: 'निशान', duration: 'कितने समय तक', notes: 'नोट' },
+        whole: { doctor_notes: 'आपके डॉक्टर के नोट', follow_up_date: 'अगली मुलाक़ात' },
     },
 };
+
+// The medicines are checked before a language is chosen, so that step says everything in both.
+function inBoth(english, hindi, glue = ' ') {
+    if (typeof english === 'string') return `${english}${glue}${hindi}`;
+    return Object.fromEntries(Object.keys(english).map((key) => [key, inBoth(english[key], hindi[key], typeof english[key] === 'string' ? glue : ' / ')]));
+}
+const HELD_BOTH = inBoth(HELD_WORDS['en-IN'], HELD_WORDS['hi-IN']);
+HELD_BOTH.overall = inBoth(HELD_WORDS['en-IN'].overall, HELD_WORDS['hi-IN'].overall, ' / ');
 
 function heldMessage(text, language) {
     const words = HELD_WORDS[language];
     return h('div', { class: 'banner warn', role: 'note', lang: language.slice(0, 2) },
-        h('p', {}, text), listenButton(text, language, words.listen, words.silent));
+        h('p', { class: 'rx-held-message' }, text), listenButton(text, language, words.listen, words.silent));
 }
 
-function writtenWords(field, label, words) {
-    if (!field.value.trim()) return null;
-    return h('p', {}, h('span', { class: 'muted' }, `${label}: `), field.value,
-        field.legibility === 'clear' ? null : h('span', {}, ' ', h('mark', {}, words.unsure)));
+// One field as the doctor wrote it. A field we couldn't read is named, because leaving it out would make
+// the prescription look complete. A field nobody wrote is left out.
+function writtenWords(field, label, words, unread = words.unread) {
+    const empty = !field.value.trim();
+    if (field.legibility === 'clear' && empty) return null;
+    const missing = field.legibility === 'unreadable' || empty;
+    return h('p', {}, h('span', { class: 'muted' }, `${label}: `), missing ? h('mark', {}, unread) : field.value,
+        missing || field.legibility === 'clear' ? null : h('span', {}, ' ', h('mark', {}, words.unsure)));
+}
+
+function writtenLines(medicine, words) {
+    return Object.entries(words.fields).map(([key, label]) => writtenWords(medicine[key], label, words)).filter(Boolean);
+}
+
+// Sits right under the name, so it is clear what isn't certain.
+function nameCheck(medicine, words) {
+    return medicine.name.legibility === 'unsure' ? [h('p', {}, h('mark', {}, words.unsure))] : [];
+}
+
+function wholeLines(reading, words) {
+    return Object.entries(words.whole).map(([key, label]) => writtenWords(reading[key], label, words, words.unreadOverall)).filter(Boolean);
 }
 
 // A pause after each line, without doubling the mark a line already ends with.
@@ -245,31 +294,34 @@ function asSentences(lines) {
 }
 
 // What "Listen" says for a card is read back from the card, so it can't say more than the page does.
+function heldListen(shown, message, language) {
+    const words = HELD_WORDS[language];
+    return listenButton(asSentences([...shown.map((line) => line.textContent), message]), language, words.listen, words.silent);
+}
+
 function heldMedicine(medicine, message, language) {
     const words = HELD_WORDS[language];
-    const lines = Object.entries(words.fields).map(([key, label]) => writtenWords(medicine.written[key], label, words)).filter(Boolean);
     const shown = [
         h('strong', {}, medicine.name),
+        ...nameCheck(medicine.written, words),
         h('p', {}, `${words.written}:`),
-        ...lines,
-        medicine.purpose ? h('p', {}, `${words.use}: ${medicine.purpose}`) : null,
-    ].filter(Boolean);
-    const spoken = asSentences([...shown.map((line) => line.textContent), message]);
-    return h('div', { class: 'medicine-card rx-written' }, shown, listenButton(spoken, language, words.listen, words.silent));
+        ...writtenLines(medicine.written, words),
+        h('p', {}, medicine.purpose),
+    ];
+    return h('div', { class: 'medicine-card rx-written' }, shown, heldListen(shown, message, language));
 }
 
 function heldView(data, language, reading, confirmed) {
     const words = HELD_WORDS[language];
     const lang = language.slice(0, 2);
-    const whole = writtenWords(reading.doctor_notes, words.written, words);
+    const whole = wholeLines(reading, words);
     return [
         heldMessage(data.held_message, language),
         data.guidance && h('div', { class: 'sheet', lang },
             h('h2', {}, words.heading),
             data.guidance.medicines.map((medicine) => heldMedicine(medicine, data.held_message, language))),
-        whole && h('div', { class: 'sheet rx-written', lang }, h('h2', {}, words.whole), whole,
-            listenButton(asSentences([whole.textContent, data.held_message]), language, words.listen, words.silent)),
-        reading.follow_up_date.value && listCard(words.next, [reading.follow_up_date.value]),
+        whole.length > 0 && h('div', { class: 'sheet rx-written', lang }, h('h2', {}, words.overall), whole,
+            heldListen(whole, data.held_message, language)),
         data.ask_pharmacist.length > 0 && listCard(words.pharmacist, data.ask_pharmacist),
         confirmed.length > 0 && saveButton(reading.reading_id, confirmed),
     ];
@@ -329,7 +381,8 @@ export function renderPrescription(container, context) {
 
     const showConfirm = (reading) => {
         setStep(1);
-        const list = h('div', {}, reading.medicines.map(medicineCard));
+        const list = h('div', {}, reading.medicines.map(reading.reminders_held ? heldCard : medicineCard));
+        const whole = reading.reminders_held ? wholeLines(reading, HELD_BOTH) : [];
         const language = h('select', {}, LANGUAGES.map(([value, label]) => h('option', { value, lang: value.slice(0, 2) }, label)));
         const explain = h('button', { type: 'button' }, 'Explain my prescription');
         const forgetWorkedOut = () => list.querySelectorAll('.rx-plain').forEach((line) => line.remove());
@@ -363,6 +416,7 @@ export function renderPrescription(container, context) {
             h('p', { class: 'lede' }, "Tick each medicine that matches your prescription. Anything you don't tick goes to your pharmacist's list and isn't explained."),
             reading.names_checked === false ? h('div', { class: 'banner danger', role: 'status' }, NO_LIST) : null,
             photoAddresses.length ? h('p', { class: 'muted' }, 'Your photo is beside each medicine so you can compare. Tap it to make it larger. It stays on this device.') : null,
+            whole.length ? h('div', { class: 'medicine-card rx-written' }, h('strong', {}, HELD_BOTH.overall), whole) : null,
             list,
             h('label', {}, 'Explain it in', language),
             h('div', { class: 'row' }, explain)));
@@ -408,7 +462,7 @@ export function renderPrescription(container, context) {
 
     show(container,
         h('h1', {}, 'Prescription Analyzer'),
-        h('p', { class: 'lede' }, 'Reads your prescription and explains it in plain words. It never changes a dose.'),
+        h('p', { class: 'lede' }, 'Reads your prescription and says what each medicine is for. It never changes a dose.'),
         progress,
         context?.config?.medicine_list_ready === false ? h('div', { class: 'banner danger no-print', id: 'no-medicine-list', role: 'status' }, NO_LIST) : null,
         h('div', { class: 'sheet no-print' }, h('h2', {}, 'Add your prescription'),

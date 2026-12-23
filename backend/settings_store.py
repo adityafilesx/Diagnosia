@@ -116,8 +116,8 @@ SETTINGS: Dict[str, dict] = {
     **{key: {"section": "Held for regulatory review", "label": label, "type": "bool", "default": False} for key, label in HELD_FEATURES.items()},
     REMINDERS: {
         "section": "Held for patient safety", "label": "Prescription Analyzer: medicine times, schedule and reminders", "type": "bool", "default": False,
-        "note": "Known faults can set the wrong days or miss doses. Use it with made-up patients only. Before any real use it must be "
-                "rebuilt from exact phrases a doctor has approved.",
+        "note": "Known faults can show a weekly medicine as daily, set the wrong days or miss doses. Use it with made-up patients only. "
+                "Before any real use it must be rebuilt from exact phrases a doctor has approved.",
     },
 }
 

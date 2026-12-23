@@ -138,16 +138,17 @@ Each interview step is recorded in CareFlow: the link, the start, each transcrib
 <details open>
 <summary><strong>2. Prescription Analyzer — prescription understanding and guidance</strong></summary>
 
-The Prescription Analyzer helps interpret prescription images and explain readable instructions in a patient-friendly format.
+The Prescription Analyzer reads a prescription photo, and shows the patient what each confirmed medicine is commonly used for beside the doctor's own directions.
 
 **Existing safety design**
 
 - Extracted fields are classified as `clear`, `unsure` or `unreadable`.
-- A deterministic shorthand engine interprets common notation such as `1-0-1`, `OD`, `BD`, `TDS`, `AC`, `PC`, `HS` and `SOS`.
+- The AI picks each medicine's use from a fixed list, and the patient sees Curai's own sentence for it. Nothing the AI writes is shown.
+- A direction that couldn't be read is named on the page, not left out.
 - The patient confirms candidate medication information before downstream explanation.
 - Unclear instructions are surfaced for pharmacist/doctor confirmation.
 - The system must not silently alter a dose, substitute a brand or recommend stopping a medication.
-- **Medicine times, schedules and reminders are held for patient safety**, behind a Settings switch that starts off: known faults can set the wrong days or miss doses. The patient sees the doctor's directions as written instead. Before real use they must be rebuilt from exact phrases a doctor has approved. With real patient data allowed they stay off whatever the switch says.
+- **Medicine times, schedules and reminders are held for patient safety**, behind a Settings switch that starts off: known faults can set the wrong days or miss doses. The patient sees the doctor's directions as written instead, and marks such as `1-0-1` are not turned into plain words. Before real use they must be rebuilt from exact phrases a doctor has approved. With real patient data allowed they stay off whatever the switch says.
 
 **Integration status:** Gemini is the first choice for reading prescription photos, and Groq is the fallback. Every medicine still needs the patient's confirmation. CareFlow records the steps and never the medicines.
 

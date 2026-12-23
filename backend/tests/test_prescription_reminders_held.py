@@ -2,12 +2,17 @@
 
 Off, nothing Curai works out about when, how often, which days or how long may leave the server. The
 sweep below doesn't look for known keys only: every piece of text in every answer must be one of the
-prescription's own words, the fixed message, or a purpose the AI gave that says nothing about taking it.
+prescription's own words or one of Curai's own fixed sentences. The AI only ever picks a code from a
+closed list, so nothing it writes can reach the patient. The pages are drawn by Node and read as text.
 """
-import itertools
 import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from backend import deploy_boot, llm, settings_store
 from backend.config import WEB_DIR, settings
@@ -73,7 +78,7 @@ def reading(*rows, follow_up="", doctor_notes=""):
 class LeakyAI:
     """Gives timing everywhere it can, and records which jobs it was asked to do."""
 
-    def __init__(self, result, purpose="Treats the illness."):
+    def __init__(self, result, purpose="pain_fever"):
         self.result, self.purpose, self.asked = result, purpose, []
 
     def __call__(self, system, content, schema, **options):
@@ -82,15 +87,20 @@ class LeakyAI:
             return self.result.model_copy(deep=True)
         if schema is Guidance:
             return Guidance.model_validate({"medicines": [
-                {"name": item.name.value, "purpose": f"{self.purpose} {LEAK}.", "how_to_take": f"{LEAK} for 5 days."}
+                {"name": item.name.value, "purpose": f"Treats the illness. {LEAK}.", "how_to_take": f"{LEAK} for 5 days."}
                 for item in self.result.medicines
+            ]})
+        if schema is held.Purposes:
+            sent = json.loads(content[content.index("["):])
+            return held.Purposes.model_validate({"medicines": [
+                {"index": item["index"], "name": item["name"], "purpose": self.purpose} for item in sent
             ]})
         return SchedulePlan.model_validate({"medicines": [
             {"index": index, "slots": ["morning"], "clear": True} for index in range(len(self.result.medicines))
         ]})
 
 
-def read(client, monkeypatch, *rows, purpose="Treats the illness.", **whole):
+def read(client, monkeypatch, *rows, purpose="pain_fever", **whole):
     ai = LeakyAI(reading(*rows, **whole), purpose)
     monkeypatch.setattr(llm, "ask", ai)
     response = post_photo(client)
@@ -128,18 +138,19 @@ def leaves(value, path=""):
 
 
 FIELD_PATHS = {f"{key}.{part}" for key in analyzer.FIELDS for part in ("value", "legibility")}
+FIXED = {sentence[language] for sentence in held.PURPOSES.values() for language in ("en-IN", "hi-IN")} | set(held.MESSAGE.values())
 READ_PATHS = (
     {f".medicines[].{path}" for path in FIELD_PATHS}
-    | {".medicines[].match.status", ".medicines[].confirmable", ".is_prescription", ".names_checked", ".reading_id"}
+    | {".medicines[].match.status", ".medicines[].confirmable", ".is_prescription", ".names_checked", ".reading_id", ".reminders_held"}
     | {f".{key}.{part}" for key in ("follow_up_date", "doctor_notes") for part in ("value", "legibility")}
 )
-EXPLAIN_PATHS = {f".guidance.medicines[].written.{path}" for path in FIELD_PATHS if not path.startswith("name.")} | {
+EXPLAIN_PATHS = {f".guidance.medicines[].written.{path}" for path in FIELD_PATHS} | {
     ".guidance.medicines[].name", ".guidance.medicines[].purpose", ".held_message", ".ask_pharmacist[]",
 }
 
 
 def assert_only_written_words(answer, paths, rows, extra=()):
-    allowed = {value for row in rows for value in row} | {"clear", "unsure", "unreadable", "unchecked", ""} | set(extra)
+    allowed = {value for row in rows for value in row} | {"clear", "unsure", "unreadable", "unchecked", ""} | FIXED | set(extra)
     for path, value in leaves(answer):
         assert path in paths, f"unexpected field {path}"
         if isinstance(value, str):
@@ -159,6 +170,7 @@ def test_the_switch_starts_off_and_says_it_is_for_patient_safety(client):
     assert "regulat" not in json.dumps(spec).lower()
     for words in ("wrong days", "miss doses", "made-up patients only"):
         assert words in spec["note"]
+    assert "weekly medicine as daily" in spec["note"]
 
 
 def test_real_patient_data_keeps_reminders_off_whatever_the_switch_says(client, monkeypatch):
@@ -216,8 +228,9 @@ def test_no_answer_holds_anything_curai_worked_out(doctor, person, monkeypatch, 
 
     everyone = [index for index, medicine in enumerate(result["medicines"]) if medicine["confirmable"]]
     answer = explain(account, result["reading_id"], everyone, language, doctor_notes="come on Monday")
-    assert_only_written_words(answer, EXPLAIN_PATHS, rows, ("Treats the illness.", held.MESSAGE[language]))
-    assert SchedulePlan not in ai.asked  # rule 2: the planning call isn't made
+    assert_only_written_words(answer, EXPLAIN_PATHS, rows)
+    # Neither the planning call nor the one that writes free text is made.
+    assert set(ai.asked) <= {ReadPrescription, held.Purposes}
 
     refused = calendar(account, result["reading_id"], everyone, plan={"0": {"slots": ["morning"]}}, times={"morning": "07:00"}, start_date="2026-12-24")
     assert refused.status_code == 403 and set(refused.json()["detail"]) == {"code", "message", "held"}
@@ -251,7 +264,7 @@ def test_a_reading_made_while_it_was_on_gives_nothing_once_it_is_off(client, det
     before = explain(client, result["reading_id"], [0])
     assert before["schedule"]["ics"]
     switch(False)
-    assert_only_written_words(explain(client, result["reading_id"], [0]), EXPLAIN_PATHS, [row], ("Treats the illness.", held.MESSAGE["en-IN"]))
+    assert_only_written_words(explain(client, result["reading_id"], [0]), EXPLAIN_PATHS, [row])
     assert calendar(client, result["reading_id"], guidance=before["guidance"], plan=before["plan"]).status_code == 403
 
 
@@ -265,7 +278,7 @@ def test_switched_off_while_the_ai_is_answering_gives_nothing(client, details, m
         return ai(system, content, schema, **options)
 
     monkeypatch.setattr(llm, "ask", answers_late)
-    assert "schedule" not in explain(client, result["reading_id"], [0])
+    assert_only_written_words(explain(client, result["reading_id"], [0]), EXPLAIN_PATHS, PRESCRIPTIONS[:1])
 
 
 # --- rules 3 to 5: what the patient does get -------------------------------------------------------
@@ -282,21 +295,110 @@ def test_each_confirmed_medicine_keeps_the_prescriptions_own_words(client, detai
     assert [(item["name"], *(item["written"][key]["value"] for key in analyzer.FIELDS[1:])) for item in shown] == [PRESCRIPTIONS[index] for index in offered]
 
 
-def test_a_medicine_the_ai_leaves_out_is_still_shown_as_written(client, details, monkeypatch):
-    signed_in(client, details)
-    result, _ = read(client, monkeypatch, PRESCRIPTIONS[0], PRESCRIPTIONS[1])
-    monkeypatch.setattr(llm, "ask", lambda *args, **options: Guidance(medicines=[]))
-    shown = explain(client, result["reading_id"], [0, 1])["guidance"]["medicines"]
-    assert [(item["name"], item["purpose"]) for item in shown] == [("Tab Amoxicillin", ""), ("Tab Methotrexate", "")]
+def purposes(client, monkeypatch, answer, rows=PRESCRIPTIONS[:3], language="en-IN"):
+    """Explains with the AI giving exactly this answer, and returns the purpose shown for each medicine."""
+    signed_in(client, {"first_name": "A", "last_name": "B", "email": "purposes@example.com", "password": "a-long-password"})
+    result, _ = read(client, monkeypatch, *rows)
+
+    def ask(system, content, schema, **options):
+        if isinstance(answer, Exception):
+            raise answer
+        try:
+            return schema.model_validate({"medicines": answer})
+        except ValidationError as error:  # as llm.ask does with an answer that doesn't fit
+            raise llm.AIDeclined("ValidationError") from error
+
+    monkeypatch.setattr(llm, "ask", ask)
+    body = explain(client, result["reading_id"], list(range(len(rows))), language)
+    assert body["held_message"] == held.MESSAGE[language]
+    shown = body["guidance"]["medicines"]
+    assert [item["written"]["frequency"]["value"] for item in shown] == [row[2] for row in rows]
+    return [item["purpose"] for item in shown]
 
 
-def test_a_name_the_ai_rewrote_is_never_shown(client, details, monkeypatch):
+def picked(*codes, rows=PRESCRIPTIONS[:3]):
+    return [{"index": index, "name": rows[index][0], "purpose": code} for index, code in enumerate(codes)]
+
+
+def sentence(*codes, language="en-IN"):
+    return [held.PURPOSES[code][language] for code in codes]
+
+
+@pytest.mark.parametrize("language", ["en-IN", "hi-IN"])
+def test_a_purpose_is_always_curais_own_sentence_for_the_code_the_ai_picked(client, monkeypatch, language):
+    shown = purposes(client, monkeypatch, picked("bacterial_infection", "immune_swelling", "not_sure"), language=language)
+    assert shown == sentence("bacterial_infection", "immune_swelling", "not_sure", language=language)
+
+
+ONE, TWO, THREE = picked("bacterial_infection", "immune_swelling", "immune_swelling")
+
+
+@pytest.mark.parametrize("answer, codes", [
+    ([ONE], ("bacterial_infection", "not_sure", "not_sure")),  # two left out
+    ([ONE, TWO, THREE, {**TWO, "purpose": "diabetes"}], ("bacterial_infection", "not_sure", "immune_swelling")),  # answered twice
+    ([ONE, {**TWO, "purpose": "Stop it as soon as the fever goes."}, THREE], ("bacterial_infection", "not_sure", "immune_swelling")),  # not a code
+    ([{**ONE, "index": 1}, {**TWO, "index": 0}, THREE], ("not_sure", "not_sure", "immune_swelling")),  # the wrong medicine
+    ([{**ONE, "name": "Amoxicillin every morning"}, TWO, THREE], ("not_sure", "immune_swelling", "immune_swelling")),
+    ([ONE, TWO, THREE, {"index": 9, "name": "Warfarin", "purpose": "blood_clots"}], ("bacterial_infection", "immune_swelling", "immune_swelling")),
+    ([{"index": 0}], ("not_sure",) * 3),
+    ([], ("not_sure",) * 3),
+], ids=["missing", "repeated", "unknown", "swapped", "renamed", "extra", "broken", "empty"])
+def test_an_answer_that_does_not_fit_is_not_sure(client, monkeypatch, answer, codes):
+    assert purposes(client, monkeypatch, answer) == sentence(*codes)
+
+
+@pytest.mark.parametrize("error", [llm.AIUnavailable("down"), llm.AINotConfigured("no key"), llm.AIRateLimited("limit"), llm.AIBudgetReached("budget"),
+                                   llm.AIDeclined("Stop taking it"), KeyError("Stop taking it")], ids=lambda error: type(error).__name__)
+def test_with_the_ai_down_the_doctors_words_still_show(client, monkeypatch, error):
+    assert purposes(client, monkeypatch, error) == sentence("not_sure") * 3
+
+
+def test_with_the_ai_down_the_real_refusals_stay(client, details, monkeypatch):
     signed_in(client, details)
-    result, _ = read(client, monkeypatch, PRESCRIPTIONS[1])
-    monkeypatch.setattr(llm, "ask", lambda *args, **options: Guidance.model_validate({"medicines": [
-        {"name": "Methotrexate, every day", "purpose": "Calms joint pain.", "how_to_take": LEAK}]}))
-    [shown] = explain(client, result["reading_id"], [0])["guidance"]["medicines"]
-    assert (shown["name"], shown["purpose"]) == ("Tab Methotrexate", "Calms joint pain.")
+    result, _ = read(client, monkeypatch, PRESCRIPTIONS[0], as_read(PRESCRIPTIONS[1], "unreadable"))
+
+    def down(*args, **options):
+        raise llm.AIUnavailable("down")
+
+    monkeypatch.setattr(llm, "ask", down)
+    assert post_photo(client).status_code == 503  # nothing was read, so there is nothing to show
+    assert post_photo(client, consent="false").status_code == 422
+    for confirmed in ([1], [7], [0, 0]):
+        body = {"reading_id": result["reading_id"], "confirmed": confirmed, "language": "en-IN"}
+        assert client.post("/api/prescription/explain", json=body).status_code == 422
+
+
+def test_the_request_asks_for_a_code_and_holds_no_directions(client, details, monkeypatch):
+    signed_in(client, details)
+    result, _ = read(client, monkeypatch, ("Tab Marked", "7 mg", "FREQ-X", "MARK-X", "LENGTH-X", "NOTE-X"))
+    asked = []
+
+    def ask(system, content, schema, **options):
+        asked.append((system, content, schema, options))
+        return schema.model_validate({"medicines": []})
+
+    monkeypatch.setattr(llm, "ask", ask)
+    explain(client, result["reading_id"], [0], doctor_notes="WHOLE-X")
+    [(system, content, schema, options)] = asked
+    assert "Tab Marked" in content
+    for word in ("FREQ-X", "MARK-X", "LENGTH-X", "NOTE-X", "WHOLE-X"):
+        assert word not in content
+    assert "how_to_take" not in system + content + json.dumps(schema.model_json_schema())
+    shape = llm.strict_schema(schema)["properties"]["medicines"]["items"]["properties"]
+    assert shape["purpose"]["enum"] == list(held.PURPOSES)  # the provider is held to the list too
+    assert options["timeout"] <= 30  # the doctor's words don't wait minutes for the AI
+
+
+def test_the_purpose_sentences_are_general_and_say_nothing_about_taking_it():
+    assert len(held.PURPOSES) <= 31
+    for code, words in held.PURPOSES.items():
+        assert set(words) == {"en-IN", "hi-IN"}
+        if code != "not_sure":
+            assert words["en-IN"].startswith("Commonly used for ") and "आमतौर पर" in words["hi-IN"]
+        assert not re.search(r"\d|\b(you have|your|day|week|month|morning|night|dose|tablet|take|stop|until|when|before|after|long)", words["en-IN"].replace("Ask your pharmacist", "")), code
+        assert not re.search(r"\d|आपको|दिन|हफ|सप्ताह|सुबह|रात|शाम|खुराक|गोली|बंद|पहले|बाद |जब |तक ", words["hi-IN"]), code
+    assert held.PURPOSES["not_sure"]["en-IN"] == "We aren't sure what this is for. Ask your pharmacist."
+    assert not hasattr(held, "purpose_only")
 
 
 def test_a_field_that_was_hard_to_read_says_so(client, details, monkeypatch):
@@ -304,6 +406,7 @@ def test_a_field_that_was_hard_to_read_says_so(client, details, monkeypatch):
     fields = {**as_read(PRESCRIPTIONS[0]), "dose": text_field("500 mg", "unsure")}
     result, _ = read(client, monkeypatch, fields)
     [shown] = explain(client, result["reading_id"], [0])["guidance"]["medicines"]
+    assert shown["written"]["name"] == text_field("Tab Amoxicillin")
     assert shown["written"]["dose"] == {"value": "500 mg", "legibility": "unsure"}
 
 
@@ -313,37 +416,6 @@ def test_the_message_says_what_it_must_in_both_languages():
         assert words in english
     for words in ("रिमाइंडर", "डॉक्टर", "फार्मासिस्ट", "अगली खुराक से पहले", "बंद न करें"):
         assert words in hindi
-
-
-KEPT = [
-    "Treats infection.", "Lowers blood pressure.", "Used for type 2 diabetes.", "Gives your body vitamin B12.", "Vitamin D3 keeps bones strong.",
-    "Reduces acid in the stomach.", "Helps you sleep.", "यह एक एंटीबायोटिक है।", "यह बुखार और दर्द कम करती है।", "हड्डियों को मज़बूत रखती है।",
-    "पेट का एसिड कम करती है।", "यह शुगर कम करने की दवा है।", "Stops vomiting.", "Thins the blood to prevent clots.", "विटामिन डी3 की कमी पूरी करती है।", "टाइप 2 डायबिटीज़ की दवा।", "खून को पतला रखती है।",
-]
-DROPPED = [
-    "Take it every morning.", "One tablet twice a day.", "Swallow 2 tablets.", "Use only when you have fever.", "It works best before food.",
-    "Continue for a month.", "This is a weekly medicine.", "Best on Sundays.", "Have it at bedtime.", "Complete the course.", "Keep going until you feel better.",
-    "Usually needed for five days.", "Needed on alternate days.", "Used BD.", "Used as required.", "A long-term medicine.", "Apply a few drops.",
-    "Best on an empty stomach.", "Every 8 hours.", "Not to be stopped suddenly.", "Works overnight.", "Used daily for pressure.", "Used once.", "Half is enough.",
-    "Used b.d. for infection.", "Twice-weekly injection.", "Keep using it.", "Reduce slowly.", "Best at sunrise.",
-    "इसे रोज़ सुबह लें।", "दिन में दो बार।", "खाने के बाद।", "रात को सोते समय।", "हफ़्ते में एक बार।", "पाँच दिन तक।", "ज़रूरत पड़ने पर।", "सोमवार को।",
-    "एक गोली काफ़ी है।", "हर ८ घंटे में।", "महीने भर चलेगी।", "खाली पेट असर करती है।", "जब बुखार हो।", "दूध के साथ।", "एक दिन छोड़कर।", "डेली वाली दवा है।", "दर्द होने पर।", "इसे खाते रहें।", "दो-दो।",
-    "Roz subah lein.", "Din mein do baar.", "Khane ke baad.", "Hafte mein ek baar.",
-]
-
-
-@pytest.mark.parametrize("sentence", KEPT)
-def test_a_purpose_that_says_nothing_about_taking_it_stays(sentence):
-    assert held.purpose_only(sentence) == sentence
-
-
-@pytest.mark.parametrize("sentence", DROPPED)
-def test_a_sentence_about_when_how_long_or_how_much_is_not_shown(sentence):
-    assert held.purpose_only(sentence) == ""
-    ending = "।" if "।" in sentence else "."
-    good = "यह संक्रमण ठीक करती है।" if ending == "।" else "Treats infection."
-    for mixed in (f"{good} {sentence}", f"{sentence} {good}", f"{good}{sentence}"):
-        assert held.purpose_only(mixed) in (good, "")
 
 
 def test_the_pharmacist_list_and_the_409_stay(client, details, monkeypatch):
@@ -396,16 +468,180 @@ def test_saved_records_and_the_patient_pack_hold_only_written_words(doctor, pers
     assert "One in the morning" not in chart and "in the morning" not in chart
 
 
-# --- the page and the public words -----------------------------------------------------------------
+# --- what a person sees and hears ------------------------------------------------------------------
+
+UNREAD = {
+    "en-IN": "we couldn't read this. Ask your doctor or pharmacist before you take it.",
+    "hi-IN": "हम यह पढ़ नहीं पाए। लेने से पहले अपने डॉक्टर या फार्मासिस्ट से पूछें।",
+}
+UNSURE = {"en-IN": "We are not sure we read this correctly. Check it against your paper prescription.", "hi-IN": "हमें पक्का नहीं कि यह सही पढ़ा गया। इसे अपने काग़ज़ के पर्चे से मिलाएँ।"}
+LABELS = {
+    "en-IN": {"dose": "Dose", "frequency": "How often", "day_pattern": "Marks", "duration": "How long", "notes": "Notes", "doctor_notes": "Your doctor's notes", "follow_up_date": "Next appointment"},
+    "hi-IN": {"dose": "खुराक", "frequency": "कितनी बार", "day_pattern": "निशान", "duration": "कितने समय तक", "notes": "नोट", "doctor_notes": "आपके डॉक्टर के नोट", "follow_up_date": "अगली मुलाक़ात"},
+}
+BOTH = {key: f"{LABELS['en-IN'][key]} / {LABELS['hi-IN'][key]}" for key in LABELS["en-IN"]}
+METHOTREXATE = {
+    **as_read(("Tab Methotrexate", "1 tab", "", "1-0-0", "", "")),
+    "frequency": text_field("", "unreadable"), "duration": text_field("", "unsure"), "notes": text_field("sm squiggle", "unreadable"),
+}
 
 
-def test_the_page_shows_the_message_the_written_words_and_clears_an_old_schedule():
-    script = (WEB_DIR / "js" / "care" / "prescription.js").read_text(encoding="utf-8")
-    assert "data.held_message" in script and "feature_held" in script
-    view = script[script.index("function heldView"):script.index("function resultsView")]
-    for word in ("schedule", "how_to_take", "decoded", "That means", "innerHTML"):
-        assert word not in view
-    assert "innerHTML" not in script
+@pytest.fixture
+def draw(tmp_path):
+    """Runs the page's own scripts in Node on the server's own answers."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node isn't installed")
+    scripts = tmp_path / "care"
+    shutil.copytree(WEB_DIR / "js" / "care", scripts)
+    (scripts / "package.json").write_text('{"type": "module"}', encoding="utf-8")
+
+    def run(**job):
+        done = subprocess.run([node, str(Path(__file__).parent / "browser" / "render_page.mjs"), str(scripts)],
+                              input=json.dumps(job), capture_output=True, text=True, encoding="utf-8", timeout=60)
+        assert done.returncode == 0, done.stderr[-800:]
+        return json.loads(done.stdout)
+
+    return run
+
+
+@pytest.fixture
+def shown(client, details, monkeypatch, draw):
+    """Reads and explains through the real routes, then gives what the page shows and says."""
+    def run(*rows, language="en-IN", purpose="pain_fever", change=None, **whole):
+        signed_in(client, details)
+        result, _ = read(client, monkeypatch, *rows, purpose=purpose)
+        result.update({key: field if isinstance(field, dict) else text_field(field) for key, field in whole.items()})
+        ticks = [index for index, medicine in enumerate(result["medicines"]) if medicine["confirmable"]]
+        answer = explain(client, result["reading_id"], ticks, language)
+        if change:
+            change(result, answer)
+        return draw(read={"body": result}, explain={"body": answer}, language=language)
+
+    return run
+
+
+@pytest.mark.parametrize("language", ["en-IN", "hi-IN"])
+def test_the_page_shows_the_message_first_and_the_doctors_words(shown, language):
+    page = shown(PRESCRIPTIONS[0], PRESCRIPTIONS[3], language=language, doctor_notes="Come on Monday", follow_up_date="after 1 mon")
+    assert page["results"][0] == held.MESSAGE[language] and page["largest"] == 1
+    for row in (PRESCRIPTIONS[0], PRESCRIPTIONS[3]):
+        assert row[0] in page["results"]
+        for key, value in zip(analyzer.FIELDS[1:], row[1:]):
+            assert not value or f"{LABELS[language][key]}: {value}" in page["results"]
+    assert held.PURPOSES["pain_fever"][language] in page["results"]
+    assert any(line.endswith("Come on Monday") for line in page["results"]) and any(line.endswith("after 1 mon") for line in page["results"])
+    text = " ".join(page["results"])
+    for word in ("Your schedule", "That means", "reminders (.ics)", "Only when needed"):
+        assert word not in text
+
+
+@pytest.mark.parametrize("language", ["en-IN", "hi-IN"])
+def test_listen_says_what_the_page_shows_and_always_the_message(shown, language):
+    page = shown(PRESCRIPTIONS[0], METHOTREXATE, language=language, doctor_notes=text_field("", "unreadable"))
+    assert page["spoken"][0] == held.MESSAGE[language] and len(page["spoken"]) == 4  # message, two medicines, the notes
+    results = " ".join(page["results"])
+    for said in page["spoken"]:
+        assert said.endswith(held.MESSAGE[language])
+        for part in re.split(r"(?<=[.।:])\s+", said):
+            assert part.rstrip(".") in results, part
+    assert f"{LABELS[language]['frequency']}: {UNREAD[language]}" in page["spoken"][2]
+
+
+def test_ai_text_added_to_an_answer_is_neither_shown_nor_read_aloud(shown):
+    def leak(result, answer):
+        for item in (answer, *answer["guidance"]["medicines"]):
+            item.update({key: LEAK for key in ("how_to_take", "decoded", "plain", "directions", "advice", "warning")})
+
+    page = shown(PRESCRIPTIONS[0], change=leak)
+    assert LEAK not in json.dumps(page["results"] + page["spoken"])
+
+
+@pytest.mark.parametrize("language", ["en-IN", "hi-IN"])
+def test_every_unreadable_field_is_named_on_the_card_and_on_the_results(shown, language):
+    page = shown(METHOTREXATE, language=language, doctor_notes=text_field("", "unreadable"), follow_up_date=text_field("", "unsure"))
+    for key in ("frequency", "duration", "notes"):
+        assert f"{LABELS[language][key]}: {UNREAD[language]}" in page["results"]
+        assert f"{BOTH[key]}: {UNREAD['en-IN']} {UNREAD['hi-IN']}" in page["confirm"]
+    for lines, separator in ((page["confirm"], BOTH), (page["results"], None)):
+        text = " ".join(lines)
+        assert "squiggle" not in text  # a guess at an unreadable word isn't the doctor's word
+        for key in ("doctor_notes", "follow_up_date"):
+            assert (separator or LABELS[language])[key] in text
+    assert sum("couldn't read" in line or "पढ़ नहीं पाए" in line for line in page["results"]) == 5
+    assert any(LABELS[language]["day_pattern"] in line and "1-0-0" in line for line in page["results"])
+
+
+def test_a_field_nobody_wrote_is_not_called_unreadable(shown):
+    page = shown(("Tab Folic Acid", "5 mg", "OD", "", "", ""))
+    assert "couldn't read" not in " ".join(page["results"] + page["confirm"])
+    assert not any(line.startswith(("Marks", "How long", "Notes")) for line in page["results"])
+
+
+def test_an_unsure_field_says_to_check_the_paper(shown):
+    page = shown({**as_read(PRESCRIPTIONS[0]), "name": text_field("Tab Amoxicillin", "unsure"), "dose": text_field("500 mg", "unsure")}, doctor_notes=text_field("Come Monday", "unsure"))
+    assert f"Dose: 500 mg {UNSURE['en-IN']}" in page["results"]
+    assert f"{BOTH['dose']}: 500 mg {UNSURE['en-IN']} {UNSURE['hi-IN']}" in page["confirm"]
+    assert sum(UNSURE["en-IN"] in line for line in page["results"]) == 3
+    for lines in (page["confirm"], page["results"]):  # an unsure name says so right under it
+        assert UNSURE["en-IN"] in lines[lines.index("Tab Amoxicillin") + 1]
+
+
+def test_the_notes_are_shown_before_the_tick(shown):
+    page = shown(PRESCRIPTIONS[3], doctor_notes="Come on Monday")
+    note, whole, tick = (next(index for index, line in enumerate(page["confirm"]) if words in line)
+                         for words in ("every Sunday only", "Come on Monday", "This matches my prescription"))
+    assert note < tick and whole < tick
+
+
+def test_the_reading_carries_the_overall_notes(client, details, monkeypatch):
+    signed_in(client, details)
+    result, _ = read(client, monkeypatch, PRESCRIPTIONS[0], follow_up="after 1 mon", doctor_notes="Come on Monday")
+    assert result["doctor_notes"] == text_field("Come on Monday") and result["follow_up_date"] == text_field("after 1 mon")
+
+
+def test_two_readings_that_differ_are_never_labelled_daily(client, details, monkeypatch, draw):
+    monkeypatch.setitem(settings_store.SETTINGS["prescription.read_twice"], "default", True)
+    signed_in(client, details)
+    readings = [reading(PRESCRIPTIONS[1]), reading(("Tab Methotrexate", "10 mg", "once weekly", "1-0-0", "4 weeks", ""))]
+    monkeypatch.setattr(llm, "ask", lambda system, content, schema, **options: readings.pop(0))
+    result = post_photo(client).json()
+    assert result["medicines"][0]["differs"] == {"day_pattern": "1-0-0"} and result["read_twice"] is True and result["differing_fields"] == 1
+    page = draw(read={"body": result}, explain={"status": 500, "body": {}}, language="en-IN")
+    text = " ".join(page["confirm"])
+    assert "daily" not in text and 'marks: the other reading said "1-0-0"' in text
+
+
+def test_a_page_opened_while_it_was_on_is_cleared_when_the_server_refuses(client, details, monkeypatch, draw):
+    signed_in(client, details)
+    switch(True)
+    result, _ = read(client, monkeypatch, PRESCRIPTIONS[0])
+    answer = explain(client, result["reading_id"], [0])
+    switch(False)
+    refused = calendar(client, result["reading_id"])
+    page = draw(read={"body": result}, explain={"body": answer}, calendar={"status": 403, "body": refused.json()}, language="hi-IN")
+    assert "One in the morning, none in the afternoon, one at night" in " ".join(page["confirm"])  # drawn while on
+    assert page["results"] == [held.MESSAGE["hi-IN"]]
+    assert "in the morning" not in " ".join(page["confirmAfter"])
+
+
+def test_the_message_is_not_smaller_than_the_medicine_lines():
+    css = (WEB_DIR / "css" / "care.css").read_text(encoding="utf-8")
+    assert re.search(r"\.rx-held-message \{[^}]*font-size: var\(--text-md\)", css)
+    assert re.search(r"\.rx-written \.muted \{[^}]*font-size: inherit", css)
+
+
+@pytest.mark.parametrize("stored, real_data", [(False, False), (True, False), (True, True)])
+def test_settings_always_show_the_known_faults(person, monkeypatch, draw, stored, real_data):
+    staff = person("doctor", "Anil", "Shah")
+    verified_organization(staff)
+    switch(stored)
+    monkeypatch.setattr(settings, "allow_real_patient_data", real_data)
+    page = draw(page="settings", settings={"body": staff.get("/api/platform/settings").json()})
+    assert "Held for patient safety" in page["held"]
+    for words in ("weekly medicine as daily", "wrong days", "miss doses", "made-up patients only"):
+        assert any(words in line for line in page["held"])
+    assert any("Off while real patient data is allowed" in line for line in page["held"]) is real_data
 
 
 def test_settings_show_the_servers_own_reason_beside_the_switch():
@@ -413,9 +649,28 @@ def test_settings_show_the_servers_own_reason_beside_the_switch():
     assert "Held for patient safety" in script and "setting.note" in script
 
 
-@pytest.mark.parametrize("page, promise", list(itertools.product(
-    ("index.html", "prescription_analyzer_hiw.html"),
-    ("daily schedule", "scheduled reminders", "schedules and", "dosing instructions", "explains how to take it"),
-)))
-def test_public_pages_do_not_promise_a_schedule(page, promise):
-    assert promise not in " ".join((WEB_DIR / page).read_text(encoding="utf-8").split())
+def test_the_held_view_uses_none_of_the_worked_out_fields():
+    """The browserless checks above need Node. This one doesn't."""
+    script = (WEB_DIR / "js" / "care" / "prescription.js").read_text(encoding="utf-8")
+    assert "data.held_message" in script and "feature_held" in script and "reading.reminders_held" in script
+    view = script[script.index("const HELD_WORDS"):script.index("function resultsView")]
+    for word in ("schedule", "how_to_take", "decoded", "That means", "innerHTML"):
+        assert word not in view
+
+
+# --- the public words ------------------------------------------------------------------------------
+
+ROOT = WEB_DIR.parent
+PUBLIC = ["web/index.html", "web/prescription_analyzer_hiw.html", "web/js/care/catalogue.js", "web/js/care/prescription.js"]
+DOCS = ["README.md", "PROJECT_DESCRIPTION.md", "agent_context.md", "pitch/MVL27_VIDEO_SCRIPT.md", "pitch/MVL27_PITCH_STATS.md"]
+PROMISES = ("daily schedule", "scheduled reminders", "dosing instructions", "explains how to take it", "shorthand decoded", "becomes plain language",
+            "means one in the morning", "decodes shorthand", "decode shorthand", "shorthand engine", "rules for shorthand", "turns into \"morning",
+            "diet card", "dietary guidance", "prescription decoding", "explains it in plain words", "explains prescriptions in plain", "prescriptions in plain", "explain readable instructions")
+
+
+@pytest.mark.parametrize("page", PUBLIC + DOCS)
+def test_nothing_public_promises_plain_directions_or_a_schedule(page):
+    text = re.sub(r"[\s│]+", " ", (ROOT / page).read_text(encoding="utf-8")).lower()
+    # The documents describe the held feature by name ("schedules and reminders are held"); the pages don't.
+    promises = PROMISES + (("schedules and",) if page in PUBLIC[:2] else ())
+    assert [promise for promise in promises if promise in text] == []

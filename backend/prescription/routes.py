@@ -184,13 +184,16 @@ def explain(request: ExplainRequest, user=Depends(require_user)) -> dict:
     except (llm.AIUnavailable, llm.AIDeclined) as error:
         events.emit_separately(MODULE, "prescription.processing.failed", locate, "failed", user, metadata={"error_category": events.category_of(error)})
         raise
+    explained_by = result.pop("explained_by", "")
+    # While reminders are held, an answer is given even if the AI gave none.
+    used_ai = bool(explained_by) if "held_message" in result else bool(result["guidance"])
     db = connect()
     try:
-        _record_confirmation(db, user, row, medicines, request.confirmed, "explain", request.language, result.pop("explained_by", ""))
+        _record_confirmation(db, user, row, medicines, request.confirmed, "explain", request.language, explained_by)
         db.commit()
     finally:
         db.close()
-    events.emit_separately(MODULE, "prescription.explained", locate, user=user, metadata={"language": request.language}, used_ai=bool(result["guidance"]))
+    events.emit_separately(MODULE, "prescription.explained", locate, user=user, metadata={"language": request.language}, used_ai=used_ai)
     return result
 
 
