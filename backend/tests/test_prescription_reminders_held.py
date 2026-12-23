@@ -22,6 +22,7 @@ from backend.db import connect
 from backend.patient_pack import render
 from backend.prescription import analyzer, crosscheck, held, routes
 from backend.prescription.analyzer import Guidance, ReadPrescription, SchedulePlan
+from backend.synthetic import seed_accounts
 from backend.tests import test_prescription_confirmed as confirming
 from backend.tests.conftest import linked_patient, verified_organization
 from backend.tests.test_prescription import post_photo, signed_in
@@ -214,6 +215,68 @@ def test_an_administrator_can_switch_it_on_and_settings_say_what_is_wrong_with_i
     monkeypatch.setattr(settings, "allow_real_patient_data", True)
     blocked = staff.get("/api/platform/settings").json()["addon_blockers"]
     assert blocked[KEY] == ["Off while real patient data is allowed"]
+
+
+# --- judge mode: anyone can sign in with the published seeded passwords, so the switch is locked off ---
+
+
+@pytest.fixture
+def judging(monkeypatch):
+    monkeypatch.setattr(settings, "judge_mode", True)
+    monkeypatch.setattr(settings, "demo_mode", True)
+    monkeypatch.setattr(settings, "allow_real_patient_data", False)
+
+
+JUDGE_REFUSAL = "Medicine times and reminders always stay off in judge mode, for patient safety."
+JUDGE_REASON = "Always off in judge mode, because visitors can sign in with published passwords"
+
+
+@pytest.mark.parametrize("already_on", [False, True], ids=["fresh", "switched-on-before-judge-mode"])
+@pytest.mark.parametrize("reader", ["doctor01@example.com", "patient007@example.com"])
+def test_a_visitor_signed_in_as_the_seeded_administrator_cannot_get_a_schedule(client, monkeypatch, judging, already_on, reader):
+    assert deploy_boot.main(patients=8, with_login=8) == 0
+    if already_on:
+        switch(True)
+    login = client.post("/api/auth/login", json={"email": "doctor01@example.com", "password": seed_accounts.PASSWORD})
+    assert login.status_code == 200
+    listed = client.get("/api/platform/settings").json()
+    assert listed["can_edit"] is True  # a real administrator, not a refusal for another reason
+    refused = client.put(f"/api/platform/settings/{KEY}", json={"value": True})
+    assert (refused.status_code, refused.json()["detail"]) == (403, JUDGE_REFUSAL)
+    assert settings_store.reminders_on() is False
+
+    assert client.post("/api/auth/login", json={"email": reader, "password": seed_accounts.PASSWORD}).status_code == 200
+    result, ai = read(client, monkeypatch, *PRESCRIPTIONS[:4])
+    assert_only_written_words(result, READ_PATHS, PRESCRIPTIONS[:4], (result["reading_id"],))
+    assert_only_written_words(explain(client, result["reading_id"], [0, 1, 2, 3]), EXPLAIN_PATHS, PRESCRIPTIONS[:4])
+    assert set(ai.asked) == {ReadPrescription, held.Purposes}
+    assert calendar(client, result["reading_id"]).status_code == 403
+
+
+def test_nothing_stored_or_restored_turns_reminders_on_in_judge_mode(client, monkeypatch, reminders_on):
+    switch(True)
+    assert settings_store.reminders_on() is True
+    monkeypatch.setattr(settings, "demo_mode", True)
+    assert settings_store.reminders_on() is True  # demo mode alone changes nothing
+    monkeypatch.setattr(settings, "judge_mode", True)
+    assert settings_store.reminders_on() is False
+
+
+def test_in_judge_mode_the_switch_can_still_be_turned_off_and_shows_as_off(person, judging, draw):
+    staff = person("doctor", "Anil", "Shah")
+    path = f"/api/platform/settings/{KEY}"
+    assert staff.put(path, json={"value": True}).status_code == 403  # not an administrator, as always
+    verified_organization(staff)
+    switch(True)
+    listed = staff.get("/api/platform/settings").json()
+    [shown] = [item for item in listed["settings"] if item["key"] == KEY]
+    assert shown["value"] is False and listed["addon_blockers"][KEY] == [JUDGE_REASON]
+    page = draw(page="settings", settings={"body": listed})
+    assert f"{JUDGE_REASON}." in page["held"]
+    assert "On, but not running" not in " ".join(page["held"])
+    assert staff.put(path, json={"value": False}).json() == {"key": KEY, "value": False}
+    assert settings_store.get(KEY) is False
+    assert staff.put("/api/platform/settings/prescription.read_twice", json={"value": True}).status_code == 200  # only this switch is locked
 
 
 # --- rule 1: nothing worked out leaves the server --------------------------------------------------

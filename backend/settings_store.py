@@ -181,8 +181,9 @@ def get(key: str, db: Optional[sqlite3.Connection] = None) -> Any:
 
 def reminders_on(db: Optional[sqlite3.Connection] = None) -> bool:
     """Whether the Prescription Analyzer may give times, days, lengths and reminders. The only place that
-    decides. Off with real patient data whatever the switch says, and off for anything but a stored true."""
-    return not settings.allow_real_patient_data and get(REMINDERS, db) is True
+    decides. Off with real patient data and in judge mode whatever the switch says, and off for anything
+    but a stored true. In judge mode anyone can sign in as the seeded administrator: the password is published."""
+    return not settings.allow_real_patient_data and not judge.active() and get(REMINDERS, db) is True
 
 
 def model_for(tool: str) -> str:
@@ -317,6 +318,8 @@ def list_settings(user=Depends(require_doctor), db: sqlite3.Connection = Depends
     from backend import addons  # addons reads this module's settings, so it is imported here
 
     stored = _stored(db)
+    if judge.active():
+        stored[REMINDERS] = False  # what it really is there, even if a true was stored earlier
     keys = {}
     for provider, label in {**PROVIDERS, **OTHER_SECRETS}.items():
         row = db.execute("SELECT last_four FROM platform_secrets WHERE name = ?", (f"{provider}_api_key",)).fetchone()
@@ -343,6 +346,9 @@ def save_setting(
 ) -> dict:
     _require_admin(db, user, "platform.setting.save")
     value = validate(key, request.value)
+    if key == REMINDERS and value and judge.active():
+        audit.record_denied(user, "platform.setting.save", None, "reminders stay off in judge mode")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Medicine times and reminders always stay off in judge mode, for patient safety.")
     db.execute(
         """
         INSERT INTO platform_settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)

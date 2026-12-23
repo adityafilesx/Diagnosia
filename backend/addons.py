@@ -7,7 +7,7 @@ sarvam_terms sign-off, since its own terms train on API data unless the account 
 import sqlite3
 from typing import Optional
 
-from backend import safety, settings_store
+from backend import judge, safety, settings_store
 from backend.config import settings
 
 
@@ -52,6 +52,8 @@ def blockers(db: sqlite3.Connection) -> dict:
     return {
         "sarvam.enabled": sarvam,
         "neo4j.enabled": neo4j,
-        settings_store.REMINDERS: real_data,
+        settings_store.REMINDERS: real_data + (
+            ["Always off in judge mode, because visitors can sign in with published passwords"] if judge.active() else []
+        ),
         "diagnofast.slot_login": [] if _switch("diagnofast.bookings", db) else ["Needs OPD bookings switched on"],
     }

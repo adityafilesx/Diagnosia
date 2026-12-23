@@ -22,7 +22,7 @@ The files: `render.yaml` (the Blueprint), `scripts/render_start.sh` (the start c
 
 | Tool | Account | Why |
 |---|---|---|
-| DiagnoFast, ClinScribe, LabLens, ReferralLoop, DischargeCare | `doctor07@example.com`, a verified General Medicine doctor | Staff tools need a verified doctor. This one is **not** an organization administrator, so judges can't change Settings, keys or staff verification |
+| DiagnoFast, ClinScribe, LabLens, ReferralLoop, DischargeCare | `doctor07@example.com`, a verified General Medicine doctor | Staff tools need a verified doctor. This one is **not** an organization administrator, so the tool links don't open Settings, keys or staff verification for changes. Signing in by hand does: see below |
 | Prescription Analyzer | `patient007@example.com` | It is the patient's own tool |
 
 They are the same person on both sides: doctor07 is the clinician on patient007's chart, and the
@@ -30,6 +30,26 @@ workspace opens that chart first, so every staff tool works straight away. Kiosk
 (`intake.html` with no link) go to doctor07 too, so they appear in the queue a judge is looking at.
 Every judge shares these two accounts and sees the others' made-up entries. AI limits are counted
 per account and address in judge mode, so one busy judge doesn't use up the others' allowance.
+
+## What someone who signs in by hand can do
+
+The seeded accounts share one password, and it is published in the repository
+(`backend/synthetic/seed_accounts.py`). Anyone with the link can sign in on the normal sign-in page as any
+of them, including `doctor01@example.com`, the hospital's administrator. Treat everything here as open to the public.
+
+**They can**, until the next restart wipes it:
+
+- change every other setting: switch tools off, change AI models, switch on add-ons, and switch on the two
+  features held for regulatory review (investigations to consider, the patient-pack brief)
+- save or remove an AI key kept in Settings. A key set in Render's environment wins and stays hidden
+- verify, reject, suspend or reinstate staff. Suspending `doctor07` closes the five staff tools for every judge
+- read and change the made-up records those accounts can open
+
+**They can't** switch on medicine times, schedules or reminders. In judge mode the server refuses that switch for
+every account and ignores a stored one, because known faults could give someone who photographs a real
+prescription the wrong days.
+
+If the demo has been changed, restart the service: it starts again from the seeded data.
 
 ## Before you start (once, on your computer)
 

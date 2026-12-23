@@ -8,8 +8,10 @@ It takes effect only with CURAI_JUDGE_MODE=1, demo mode on and real patient data
 (config.judge_mode_active); asked for without those, the app refuses to start (safety.py). Off, both
 routes answer as if they did not exist, so nothing can be opened.
 
-The doctor account is a verified doctor who is NOT an organization administrator, so a judge can
-use every clinical tool but cannot change Settings, keys or staff verification.
+The doctor account is a verified doctor who is NOT an organization administrator, so this door opens
+every clinical tool but not Settings, keys or staff verification. A visitor who signs in with the seeded
+administrator's published password can change those, except the medicine reminders switch, which stays
+off in judge mode (settings_store.reminders_on).
 """
 import sqlite3
 from typing import Optional

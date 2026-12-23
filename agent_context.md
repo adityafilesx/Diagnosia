@@ -118,7 +118,9 @@ for it. Never put a key in code, a test, a doc, a commit or a chat message.
 ### Prescription Analyzer (`backend/prescription/`)
 **Medicine times, schedules and reminders are held for patient safety** (24 Dec 2026), behind the Settings switch
 `features.prescription_reminders`, off by default. `settings_store.reminders_on()` is the only place that decides, and
-it says no with real patient data whatever the switch says. Off, `held.py` builds the `/read` and `/explain` answers
+it says no with real patient data, and in judge mode, whatever the switch says. An administrator of a verified
+organization can turn the switch on, except in judge mode, where the server refuses it for everyone: the seeded
+administrator's password is published, so any visitor can sign in as one. Off, `held.py` builds the `/read` and `/explain` answers
 from a list of allowed fields: the prescription's own words, a purpose and one message. **No text the AI writes reaches
 the patient:** it picks one code per medicine from a closed list (`held.PURPOSES`) and the page shows Curai's own
 sentence. A code that is unknown, missing, repeated or for another name is `not_sure`, and so is every code when the
@@ -491,7 +493,9 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
   data off, or the app refuses to start; off, both routes are 404 / "off". AI limits are keyed per
   account and address while it is on. `backend/deploy_boot.py` seeds in the build (the free disk is
   wiped on every boot) and restores settings and the key ring at boot; the Sarvam sign-off is recorded
-  only from `CURAI_SARVAM_SIGNED_OFF_BY`, which the owner sets. Never run it with real data.
+  only from `CURAI_SARVAM_SIGNED_OFF_BY`, which the owner sets. A visitor can still sign in by hand as the seeded
+  administrator and change other settings, keys kept in Settings and staff accounts until the next restart
+  (`docs/DEPLOY_RENDER.md` lists it). Never run it with real data.
 - **The microphone needs HTTPS.** Browsers expose it only on `https` or `localhost`. A phone opening the
   laptop's `http://192.168.x.x:8000` gets no microphone at all (this was the "mic not working" report of
   22 Nov). For phones on the Wi-Fi, run `python -m backend.synthetic.serve --host 0.0.0.0 --https`
