@@ -16,7 +16,7 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel
 
 from backend import llm, settings_store
-from backend.prescription import crosscheck, intervals
+from backend.prescription import crosscheck, held, intervals
 from backend.prescription.compare import compare
 from backend.prescription.medicines import check_name
 from backend.prescription.shorthand import (
@@ -202,7 +202,7 @@ def read_prescription(images: List[Image.Image]) -> dict:
     result["names_checked"] = not any(
         medicine["match"]["status"] == "unchecked" and medicine["name"]["value"].strip() for medicine in result["medicines"]
     )
-    return result
+    return result if settings_store.reminders_on() else held.reading(result)
 
 
 FIELDS = ("name", "dose", "frequency", "day_pattern", "duration", "notes")
@@ -657,6 +657,12 @@ def explain_prescription(medicines: List[ConfirmedMedicine], language: Language,
         llm.forget_last_model()
         guidance = llm.ask(EXPLAIN_SYSTEM, request, Guidance, tool="prescription_explain").model_dump()
         explained_by = llm.last_model()  # before the planning call below, which may use another model
+    # Asked after the AI has answered, so a switch turned off meanwhile still counts. Held means the
+    # sentence, the schedule and the planning call below never happen.
+    if not settings_store.reminders_on():
+        entries = guidance["medicines"] if guidance else []
+        return {**held.explanation(explainable, entries, language), "explained_by": explained_by, "ask_pharmacist": ask_pharmacist}
+    if guidance:
         # Each sentence is checked against the prescription's own numbers, and shown beside the
         # rule-decoded directions. A sentence with a number the prescription doesn't give is replaced.
         guidance["medicines"] = crosscheck.check_guidance(guidance["medicines"], explainable, language)

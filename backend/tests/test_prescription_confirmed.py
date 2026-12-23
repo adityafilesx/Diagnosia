@@ -12,6 +12,9 @@ from backend.tests.conftest import linked_patient
 from backend.tests.test_prescription import RecordingAI, post_photo, signed_in
 from backend.version import APP_VERSION
 
+# The schedule is held for patient safety and starts off. These tests are about it, so they switch it on.
+pytestmark = pytest.mark.usefixtures("reminders_on")
+
 
 def read_field(value="", legibility="clear"):
     return {"value": value, "legibility": legibility}

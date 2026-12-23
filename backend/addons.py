@@ -52,5 +52,6 @@ def blockers(db: sqlite3.Connection) -> dict:
     return {
         "sarvam.enabled": sarvam,
         "neo4j.enabled": neo4j,
+        settings_store.REMINDERS: real_data,
         "diagnofast.slot_login": [] if _switch("diagnofast.bookings", db) else ["Needs OPD bookings switched on"],
     }

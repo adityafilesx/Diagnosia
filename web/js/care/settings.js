@@ -15,8 +15,8 @@ const GROUPS = [
         intro: 'Hackathon add-ons. Each starts off, and off means the app behaves exactly as before.' },
     { key: 'tools', label: 'Tools', sections: ['Tools', 'ClinScribe', 'Prescription Analyzer', 'LabLens', 'ReferralLoop', 'Reminders'],
         intro: 'Which tools appear in the workspace, and how each one behaves.' },
-    { key: 'held', label: 'Held features', sections: ['Held for regulatory review'],
-        intro: 'Features held until a written regulatory view arrives. Off means the server refuses them and nothing is stored or shown.' },
+    { key: 'held', label: 'Held features', sections: ['Held for patient safety', 'Held for regulatory review'],
+        intro: 'Features that start off, each with its reason. Off means the server refuses them and nothing is stored or shown.' },
     { key: 'account', label: 'Account and security', sections: [],
         intro: 'Your own account, and how the workspace keeps sessions safe.' },
 ];
@@ -94,7 +94,9 @@ function settingRow(setting, data, context, group) {
     // Why a switch that is on still won't run: a missing key, a sign-off, or real patient data.
     const needs = data.addon_blockers?.[setting.key] || [];
     const held = group.key === 'held';
-    const lockText = needs.length ? needs.join('. ') : held ? 'Held for regulatory review. Switch on only with a written regulatory view.' : '';
+    // The server's own reason, when it gives one, always shows: what is wrong matters most once it is on.
+    const reason = setting.note || (held ? 'Held for regulatory review. Switch on only with a written regulatory view.' : '');
+    const lockText = needs.length ? needs.join('. ') : reason;
     const holder = control(setting, data.can_edit, context, say, Boolean(lockText));
     const input = holder.matches('input, select, textarea') ? holder : holder.querySelector('input');
     const isSwitch = setting.type === 'bool';
@@ -104,7 +106,8 @@ function settingRow(setting, data, context, group) {
             h('label', { for: input.id }, setting.label),
             h('span', { class: 'setting-key' }, setting.key, changed ? h('span', { class: 'setting-changed' }, ' · changed from the default') : null),
             lockText ? h('p', { class: `setting-lock ${needs.length ? 'warn' : ''}`, id: `setting-${setting.key}-lock` },
-                icon('lock', 'feedback-icon'), h('span', {}, needs.length && setting.value ? `On, but not running. ${lockText}.` : needs.length ? `${lockText}.` : lockText)) : null),
+                icon('lock', 'feedback-icon'), h('span', {}, needs.length && setting.value ? `On, but not running. ${lockText}.` : needs.length ? `${lockText}.` : lockText)) : null,
+            needs.length && setting.note ? h('p', { class: 'setting-lock' }, setting.note) : null),
         h('div', { class: 'setting-control' }, holder),
         line);
 }

@@ -13,6 +13,9 @@ from backend.prescription import analyzer, crosscheck, intervals
 from backend.prescription.analyzer import Guidance
 from backend.tests.test_prescription import read_as, signed_in, timed
 
+# The schedule is held for patient safety and starts off. These tests are about it, so they switch it on.
+pytestmark = pytest.mark.usefixtures("reminders_on")
+
 SUNDAY = "2026-11-01"
 
 

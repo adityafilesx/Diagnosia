@@ -8,6 +8,9 @@ from backend.prescription import analyzer, crosscheck
 from backend.prescription.analyzer import Guidance
 from backend.tests.test_prescription import RecordingAI, timed
 
+# The schedule is held for patient safety and starts off. These tests are about it, so they switch it on.
+pytestmark = pytest.mark.usefixtures("reminders_on")
+
 
 def by_schema(guidance):
     """The explanation for the explanation call, and "can't place it" for the planning call."""

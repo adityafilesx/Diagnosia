@@ -27,7 +27,7 @@ Six tools share one patient record, in the order of a visit:
 | Before | **DiagnoFast** | Doctors; patients answer | Interviews the patient by voice in their own language while they wait, fills the doctor's specialty form, adds past records from ABHA, and writes a one-page report | Built and tested live. ABHA is **simulated** |
 | During | **ClinScribe** | Clinicians | Turns a consultation into a draft note the clinician checks and signs | Pilot |
 | During | **LabLens** | Patients and clinicians | Reads lab reports into results a person confirms | Pilot, synthetic layouts only |
-| After | **Prescription Analyzer** | Patients | Reads a photo of a prescription, decodes shorthand, and explains it in plain Hindi or English with audio, diet, yoga and schedule | Built and tested live |
+| After | **Prescription Analyzer** | Patients | Reads a photo of a prescription, decodes shorthand, and says in plain Hindi or English, with audio, what each medicine is for, beside the doctor's own words. Schedules and reminders are held (off) | Built and tested live |
 | After | **ReferralLoop** | Doctors and specialists | Follows a referral from request to returned outcome | Pilot |
 | After | **DischargeCare** | Hospital teams and families | Turns a discharge plan into a family checklist and team tasks | Pilot |
 
@@ -66,7 +66,7 @@ backend/    One FastAPI app: accounts and one folder per tool.
   synthetic/        Made-up test data: seed_accounts.py (logins), diagnofast_data.py and diagnofast_eval.py (labelled
                     interviews and a scorer), diagnofast_links.py (waiting interview links for manual testing)
   config.py         Settings from environment / .env
-  prescription/     analyzer.py, shorthand.py, intervals.py, medicines.py, routes.py
+  prescription/     analyzer.py, held.py (the answers while reminders are off), shorthand.py, intervals.py, medicines.py, routes.py
   diagnofast/       agent.py, red_flags.py, abha.py, recordings.py, routes.py, forms/*.json,
                     guidance.py + graph/ (question graph seed, prompt examples), graph_sync.py (Neo4j copy)
   records/          The shared patient record, access gate, audit, encrypted documents
@@ -116,6 +116,16 @@ for it. Never put a key in code, a test, a doc, a commit or a chat message.
 ## How the tools work, and why
 
 ### Prescription Analyzer (`backend/prescription/`)
+**Medicine times, schedules and reminders are held for patient safety** (24 Dec 2026), behind the Settings switch
+`features.prescription_reminders`, off by default. `settings_store.reminders_on()` is the only place that decides, and
+it says no with real patient data whatever the switch says. Off, `held.py` builds the `/read` and `/explain` answers
+from a list of allowed fields: the prescription's own words, the AI's purpose without any sentence about taking the
+medicine (`held.purpose_only`), and one message. The planning AI call isn't made and `/calendar` is a 403. On, the
+answers are what they were, faults included. Don't switch it on by default. Before real use, rebuild the schedule from
+exact phrases a doctor has approved. The message is a draft until a doctor and a Hindi speaker approve it. Everything
+below about schedules, days and the AI's "how to take" sentence describes the switch ON; tests of it use the
+`reminders_on` fixture.
+
 Handwriting reading is the risky part, so **nothing is explained until the patient confirms it**.
 1. `/api/prescription/read` takes up to 4 photos of one prescription (front and back). A vision
    model (Gemini first, then Groq) returns a fixed structure, marking each field `clear`, `unsure` or
@@ -354,6 +364,8 @@ Known gaps of the add-ons:
 
 ## Features held for regulatory review
 
+(Medicine times and reminders are held for a different reason, patient safety: see Prescription Analyzer.)
+
 "Investigations to consider" in DiagnoFast and the patient-pack AI brief and questions are behind
 Settings switches (`features.*` in `settings_store.HELD_FEATURES`) that start off, until a written
 regulatory view arrives. Off means the API refuses them and nothing is stored or shown. Don't switch
@@ -432,12 +444,12 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
 
 ## Known gaps and open work
 
-- **Non-daily medicines can still get a daily reminder.** An independent check (23 December 2026) gave 474
+- **Non-daily medicines can still get a daily reminder when the reminders switch is on** (it is off by default). An independent check (23 December 2026) gave 474
   non-daily phrasings; 198 became daily, such as "wekly", "every 7-10 days", "सात दिन में एक बार" and "once a week"
   written only in the doctor's overall notes. So does methotrexate written only "OD": that needs a doctor-approved
   list of medicines that are normally weekly. **Daily medicines can also become weekly, which the older code
   didn't do:** "1 mon" (one month) is read as Monday, so amlodipine or insulin for "1 mon" is reminded on Mondays only,
-  and "OD including Sundays" becomes Sundays only. This must be fixed before the branch is merged. A stricter version is on `fix/WI-A3-daily-only-when-understood`, but it failed its patient-safety
+  and "OD including Sundays" becomes Sundays only. This must be fixed before the switch is turned on for anyone real. A stricter version is on `fix/WI-A3-daily-only-when-understood`, but it failed its patient-safety
   review: it can hide the reminder for an important daily medicine such as insulin. Don't use the reminders with
   real patients until this is settled.
 - **A plain "Yes" with the AI down.** If the form's own urgent question (chest pain, breathlessness,

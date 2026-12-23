@@ -72,6 +72,9 @@ HELD_FEATURES = {
     "features.patient_pack_brief": "Patient packs: AI brief and questions",
 }
 
+# Held for patient safety, not for a regulatory view. Ask reminders_on(), never this key.
+REMINDERS = "features.prescription_reminders"
+
 SETTINGS: Dict[str, dict] = {
     **{key: {"section": section, "label": label, "type": "bool", "default": False} for key, (section, label) in ADDON_SWITCHES.items()},
     "sarvam.stt_model": {"section": "Sarvam AI", "label": "Speech to text model", "type": "model", "choices": ["saaras:v4", "saaras:v3"], "default": "saaras:v4"},
@@ -111,6 +114,11 @@ SETTINGS: Dict[str, dict] = {
     # Held until a written regulatory view arrives (audit plan D3, WI-112). Off means absent from the
     # screen and refused by the API, not only hidden.
     **{key: {"section": "Held for regulatory review", "label": label, "type": "bool", "default": False} for key, label in HELD_FEATURES.items()},
+    REMINDERS: {
+        "section": "Held for patient safety", "label": "Prescription Analyzer: medicine times, schedule and reminders", "type": "bool", "default": False,
+        "note": "Known faults can set the wrong days or miss doses. Use it with made-up patients only. Before any real use it must be "
+                "rebuilt from exact phrases a doctor has approved.",
+    },
 }
 
 
@@ -169,6 +177,12 @@ def get(key: str, db: Optional[sqlite3.Connection] = None) -> Any:
     finally:
         if db is None:
             connection.close()
+
+
+def reminders_on(db: Optional[sqlite3.Connection] = None) -> bool:
+    """Whether the Prescription Analyzer may give times, days, lengths and reminders. The only place that
+    decides. Off with real patient data whatever the switch says, and off for anything but a stored true."""
+    return not settings.allow_real_patient_data and get(REMINDERS, db) is True
 
 
 def model_for(tool: str) -> str:

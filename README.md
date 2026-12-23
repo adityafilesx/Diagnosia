@@ -147,6 +147,7 @@ The Prescription Analyzer helps interpret prescription images and explain readab
 - The patient confirms candidate medication information before downstream explanation.
 - Unclear instructions are surfaced for pharmacist/doctor confirmation.
 - The system must not silently alter a dose, substitute a brand or recommend stopping a medication.
+- **Medicine times, schedules and reminders are held for patient safety**, behind a Settings switch that starts off: known faults can set the wrong days or miss doses. The patient sees the doctor's directions as written instead. Before real use they must be rebuilt from exact phrases a doctor has approved. With real patient data allowed they stay off whatever the switch says.
 
 **Integration status:** Gemini is the first choice for reading prescription photos, and Groq is the fallback. Every medicine still needs the patient's confirmation. CareFlow records the steps and never the medicines.
 

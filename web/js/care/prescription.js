@@ -72,7 +72,7 @@ function medicineCard(medicine, index) {
         h('div', {},
             h('strong', {}, medicine.name.value || 'A medicine we could not read'),
             written && h('p', {}, `As written: ${written}`),
-            medicine.plain && h('p', {}, medicine.plain),
+            medicine.plain && h('p', { class: 'rx-plain' }, medicine.plain),
             // A card with no name has nothing to check, so it says nothing about the list.
             medicine.name.value.trim() && medicineCheckText(medicine.match) && h('p', {}, medicineCheckText(medicine.match)),
             LEGIBILITY_NOTE[state] && h('p', {}, h('mark', {}, LEGIBILITY_NOTE[state])),
@@ -88,12 +88,12 @@ function tickedCards(list) {
     return [...list.querySelectorAll('input:checked')].map((tick) => Number(tick.dataset.index));
 }
 
-function listenButton(text, language) {
-    const button = h('button', { type: 'button', class: 'quiet no-print' }, 'Listen');
+function listenButton(text, language, label = 'Listen', silent = 'Audio unavailable') {
+    const button = h('button', { type: 'button', class: 'quiet no-print' }, label);
     button.addEventListener('click', async () => {
         button.disabled = true;
         const spoken = await readAloud(text, language);
-        if (!spoken) button.textContent = 'Audio unavailable';
+        if (!spoken) button.textContent = silent;
         button.disabled = false;
     });
     return button;
@@ -155,7 +155,7 @@ function medicineLine(item) {
 
 // The one schedule: a table of what to take when, the reminder times, and the same thing as a
 // calendar file. `request` is what the server needs to rebuild it for other times.
-function scheduleView(schedule, language, request) {
+function scheduleView(schedule, language, request, onHeld) {
     const slots = schedule.slots || {};
     const asNeeded = schedule.as_needed || [];
     const unscheduled = schedule.unscheduled || [];
@@ -170,8 +170,13 @@ function scheduleView(schedule, language, request) {
         try {
             const times = Object.fromEntries(Object.entries(timeInputs).filter(([, input]) => input.value).map(([slot, input]) => [slot, input.value]));
             const updated = await api('/api/prescription/calendar', { method: 'POST', body: { ...request, language, start_date: startInput.value, times } });
-            sheet.replaceWith(scheduleView(updated, language, request));
+            sheet.replaceWith(scheduleView(updated, language, request, onHeld));
         } catch (error) {
+            // Switched off since this page was drawn: what it shows is taken away, not left standing.
+            if (error.detail?.code === 'feature_held') {
+                onHeld(error.detail.held);
+                return;
+            }
             toast(error.message, true);
             update.disabled = false;
         }
@@ -205,7 +210,73 @@ function scheduleView(schedule, language, request) {
     return sheet;
 }
 
-function resultsView(data, language, reading, confirmed) {
+// While medicine times and reminders are held for patient safety, the patient gets the doctor's own
+// words and nothing Curai worked out from them. The server decides, and sends only these fields.
+const HELD_WORDS = {
+    'en-IN': {
+        heading: 'Your medicines', written: 'Written by your doctor', use: 'What it is for', whole: "Your doctor's notes",
+        next: 'Next appointment', pharmacist: 'Please ask your pharmacist or doctor about', listen: 'Listen', silent: 'Audio unavailable',
+        unsure: 'We are not sure we read this correctly. Check your prescription.',
+        fields: { dose: 'Dose', frequency: 'How often', day_pattern: 'Marks', duration: 'How long', notes: 'Notes' },
+    },
+    'hi-IN': {
+        heading: 'आपकी दवाइयाँ', written: 'आपके डॉक्टर ने लिखा है', use: 'किस काम की है', whole: 'आपके डॉक्टर के नोट',
+        next: 'अगली मुलाक़ात', pharmacist: 'इनके बारे में अपने फार्मासिस्ट या डॉक्टर से पूछें', listen: 'सुनें', silent: 'आवाज़ उपलब्ध नहीं है',
+        unsure: 'हमें पक्का नहीं कि यह सही पढ़ा गया। अपने पर्चे से मिलाएँ।',
+        fields: { dose: 'खुराक', frequency: 'कितनी बार', day_pattern: 'निशान', duration: 'कितने समय तक', notes: 'नोट' },
+    },
+};
+
+function heldMessage(text, language) {
+    const words = HELD_WORDS[language];
+    return h('div', { class: 'banner warn', role: 'note', lang: language.slice(0, 2) },
+        h('p', {}, text), listenButton(text, language, words.listen, words.silent));
+}
+
+function writtenWords(field, label, words) {
+    if (!field.value.trim()) return null;
+    return h('p', {}, h('span', { class: 'muted' }, `${label}: `), field.value,
+        field.legibility === 'clear' ? null : h('span', {}, ' ', h('mark', {}, words.unsure)));
+}
+
+// A pause after each line, without doubling the mark a line already ends with.
+function asSentences(lines) {
+    return lines.map((line) => (/[.:?!।]$/.test(line.trim()) ? line.trim() : `${line.trim()}.`)).join(' ');
+}
+
+// What "Listen" says for a card is read back from the card, so it can't say more than the page does.
+function heldMedicine(medicine, message, language) {
+    const words = HELD_WORDS[language];
+    const lines = Object.entries(words.fields).map(([key, label]) => writtenWords(medicine.written[key], label, words)).filter(Boolean);
+    const shown = [
+        h('strong', {}, medicine.name),
+        h('p', {}, `${words.written}:`),
+        ...lines,
+        medicine.purpose ? h('p', {}, `${words.use}: ${medicine.purpose}`) : null,
+    ].filter(Boolean);
+    const spoken = asSentences([...shown.map((line) => line.textContent), message]);
+    return h('div', { class: 'medicine-card rx-written' }, shown, listenButton(spoken, language, words.listen, words.silent));
+}
+
+function heldView(data, language, reading, confirmed) {
+    const words = HELD_WORDS[language];
+    const lang = language.slice(0, 2);
+    const whole = writtenWords(reading.doctor_notes, words.written, words);
+    return [
+        heldMessage(data.held_message, language),
+        data.guidance && h('div', { class: 'sheet', lang },
+            h('h2', {}, words.heading),
+            data.guidance.medicines.map((medicine) => heldMedicine(medicine, data.held_message, language))),
+        whole && h('div', { class: 'sheet rx-written', lang }, h('h2', {}, words.whole), whole,
+            listenButton(asSentences([whole.textContent, data.held_message]), language, words.listen, words.silent)),
+        reading.follow_up_date.value && listCard(words.next, [reading.follow_up_date.value]),
+        data.ask_pharmacist.length > 0 && listCard(words.pharmacist, data.ask_pharmacist),
+        confirmed.length > 0 && saveButton(reading.reading_id, confirmed),
+    ];
+}
+
+function resultsView(data, language, reading, confirmed, onHeld) {
+    if (data.held_message) return heldView(data, language, reading, confirmed);
     const guidance = data.guidance;
     // What the server needs to rebuild the schedule when the patient changes the reminder times.
     const request = { reading_id: reading.reading_id, confirmed: confirmed, guidance, plan: data.plan };
@@ -222,7 +293,7 @@ function resultsView(data, language, reading, confirmed) {
                     medicine.decoded ? `That means: ${medicine.decoded}.` : ''),
                 medicine.directions_rejected && h('p', { lang: 'en' }, h('mark', {}, "We left out the AI's wording for this one because it didn't match your prescription.")),
                 listenButton(`${medicine.name}. ${medicine.purpose} ${medicine.how_to_take}`, language)))),
-        scheduleView(data.schedule, language, request),
+        scheduleView(data.schedule, language, request, onHeld),
         reading.follow_up_date.value && listCard('Next appointment', [reading.follow_up_date.value]),
         data.ask_pharmacist.length > 0 && listCard('Please ask your pharmacist or doctor about', data.ask_pharmacist),
         confirmed.length > 0 && saveButton(reading.reading_id, confirmed),
@@ -261,6 +332,12 @@ export function renderPrescription(container, context) {
         const list = h('div', {}, reading.medicines.map(medicineCard));
         const language = h('select', {}, LANGUAGES.map(([value, label]) => h('option', { value, lang: value.slice(0, 2) }, label)));
         const explain = h('button', { type: 'button' }, 'Explain my prescription');
+        const forgetWorkedOut = () => list.querySelectorAll('.rx-plain').forEach((line) => line.remove());
+        const onHeld = (messages) => {
+            forgetWorkedOut();
+            show(stepThree, heldMessage(messages[language.value], language.value));
+            stepThree.scrollIntoView({ behavior: 'smooth' });
+        };
         explain.addEventListener('click', async () => {
             explain.disabled = true;
             explain.textContent = 'Explaining...';
@@ -271,7 +348,8 @@ export function renderPrescription(container, context) {
                     method: 'POST',
                     body: { reading_id: reading.reading_id, confirmed: confirmed, language: language.value, doctor_notes: notes.slice(0, 2000) },
                 });
-                show(stepThree, resultsView(data, language.value, reading, confirmed));
+                if (data.held_message) forgetWorkedOut();
+                show(stepThree, resultsView(data, language.value, reading, confirmed, onHeld));
                 setStep(2);
                 stepThree.scrollIntoView({ behavior: 'smooth' });
             } catch (error) {

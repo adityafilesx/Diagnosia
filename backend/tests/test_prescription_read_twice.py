@@ -8,6 +8,9 @@ from backend.prescription.analyzer import ReadPrescription
 from backend.tests.test_prescription import photo_bytes
 from backend.images import read_image
 
+# The schedule is held for patient safety and starts off. These tests are about it, so they switch it on.
+pytestmark = pytest.mark.usefixtures("reminders_on")
+
 
 def field(value="", legibility="clear"):
     return {"value": value, "legibility": legibility}

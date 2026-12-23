@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import app as app_module
+from backend import settings_store
 from backend.app import app
 from backend.config import settings
 from backend.db import connect
@@ -70,6 +71,13 @@ def client(tmp_path, monkeypatch, key_file):
     monkeypatch.setattr(analyzer, "check_name", lambda name: {"status": "unchecked"})
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def reminders_on(monkeypatch):
+    """Medicine times and reminders are held for patient safety and start off. Tests of the schedule
+    itself ask for this, so the rules stay tested while patients can't reach them."""
+    monkeypatch.setitem(settings_store.SETTINGS[settings_store.REMINDERS], "default", True)
 
 
 def verify_staff(user_id, profession="doctor"):

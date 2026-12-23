@@ -157,9 +157,14 @@ as clear, unsure or unreadable, and is told never to guess. Plain rules, not
 AI, decode shorthand such as `1-0-1`, `OD`, `BD`, `TDS`, `HS` and `SOS`. Each
 name is checked against about 250,000 Indian medicine listings. The patient
 confirms each medicine; anything unconfirmed or unreadable goes on a list for
-the pharmacist and is never explained. The confirmed medicines are explained in
-plain Hindi or English, with audio, a daily schedule, and diet and lifestyle
-guidance. It never changes a dose or suggests a substitute.
+the pharmacist and is never explained. For each confirmed medicine the patient
+sees what it is for, in plain Hindi or English with audio, and the doctor's
+directions exactly as written. It never changes a dose or suggests a substitute.
+
+**Medicine times, schedules and reminders are held for patient safety.** The code
+exists behind a Settings switch that starts off, because known faults can set the
+wrong days or miss doses. Before it is switched on for real use it must be rebuilt
+from exact phrases a doctor has approved.
 
 ### ReferralLoop
 
@@ -216,7 +221,7 @@ Curai began as a school project in 2023 and is being rebuilt as a startup.
 | **DiagnoFast** | Built and tested live with synthetic patients. ABHA records are simulated. Real Hindi speech is lightly tested. |
 | **ClinScribe** | Pilot. Audio capture tested in Chrome with a simulated microphone. |
 | **LabLens** | Pilot. Measured on synthetic report layouts only; proposed LOINC codes are unreviewed. |
-| **Prescription Analyzer** | Built and tested live on synthetic prescriptions. Reading of real handwriting is untested. |
+| **Prescription Analyzer** | Built and tested live on synthetic prescriptions. Reading of real handwriting is untested. Medicine times and reminders are switched off for patient safety. |
 | **ReferralLoop** | Pilot. Works within verified organisations. |
 | **DischargeCare** | Pilot. Reminders are in-app or by staff call; SMS is not connected. |
 | **Platform** | Not hosted yet. Not approved for real patient data. Clinical, privacy, security and regulatory reviews are outstanding. |

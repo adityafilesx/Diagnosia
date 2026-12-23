@@ -1,11 +1,16 @@
 """WI-272: one schedule in the explanation, and a plain .ics file. No second copy, no calendar links."""
 import json
 
+import pytest
+
 from backend import llm
 from backend.config import WEB_DIR
 from backend.prescription import analyzer
 from backend.prescription.analyzer import Guidance
 from backend.tests.test_prescription import field, medicine, read_as, signed_in, timed
+
+# The schedule is held for patient safety and starts off. These tests are about it, so they switch it on.
+pytestmark = pytest.mark.usefixtures("reminders_on")
 
 
 def quiet_ai(system, content, schema, **options):

@@ -10,13 +10,13 @@ from typing import Dict, List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
 from pydantic import BaseModel, Field
 
-from backend import llm, ratelimit
+from backend import llm, ratelimit, settings_store
 from backend.auth import require_user
 from backend.careflow import events
 from backend.db import connect, get_db
 from backend.images import MAX_IMAGE_BYTES, read_image
 from backend.patient_pack import sync as pack
-from backend.prescription import analyzer
+from backend.prescription import analyzer, held
 from backend.records import care
 from backend.records import consent as consent_words
 from backend.records.access import WRITE, open_patient
@@ -218,7 +218,19 @@ def save_to_record(request: SaveRequest, user=Depends(require_user), db: sqlite3
     return {"saved": True, "medicines": len(kept)}
 
 
-@router.post("/calendar")
+def _reminders_on(_user=Depends(require_user), db: sqlite3.Connection = Depends(get_db)) -> None:  # signed in first
+    if not settings_store.reminders_on(db):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            {
+                "code": "feature_held",
+                "message": "Medicine times and reminders are switched off for patient safety.",
+                "held": held.MESSAGE,
+            },
+        )
+
+
+@router.post("/calendar", dependencies=[Depends(_reminders_on)])
 def calendar(request: CalendarRequest, user=Depends(require_user), db: sqlite3.Connection = Depends(get_db)) -> dict:
     _row, medicines = _confirmed(db, user, request.reading_id, request.confirmed)
     return analyzer.build_schedule(

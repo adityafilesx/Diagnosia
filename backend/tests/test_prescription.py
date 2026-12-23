@@ -19,6 +19,9 @@ from backend.prescription.analyzer import (
 from backend.prescription.shorthand import daily_slots, decode
 from backend.records.consent import VERSION as CONSENT_VERSION
 
+# The schedule is held for patient safety and starts off. These tests are about it, so they switch it on.
+pytestmark = pytest.mark.usefixtures("reminders_on")
+
 
 def field(value="", legibility="clear"):
     return ReadField(value=value, legibility=legibility)

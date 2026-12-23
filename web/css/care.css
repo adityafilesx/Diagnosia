@@ -836,6 +836,7 @@ button.big-done { min-height: 60px; min-width: 160px; font-size: var(--text-lg);
 .medicine-card.unreadable { border-style: dashed; color: var(--text-muted); background: var(--surface-2); box-shadow: none; }
 .medicine-card strong { display: block; font-size: var(--text-md); }
 .medicine-card p { margin: var(--space-1) 0; }
+.medicine-card, .rx-written { overflow-wrap: anywhere; }
 .medicine-card audio { display: block; width: 100%; margin-top: var(--space-2); }
 .medicine-card.with-photo { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 @media (min-width: 700px) { .medicine-card.with-photo { grid-template-columns: minmax(0, 1fr) minmax(0, 220px); } }
