@@ -11,9 +11,11 @@ from typing import Any, Dict, List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
+from backend import judge
 from backend.auth import require_doctor, require_user
 from backend.config import settings
 from backend.db import connect, get_db
+from backend.prescription import medicines as medicine_names
 from backend.records import audit, vault
 from backend.records.store import dumps, now_iso
 
@@ -46,12 +48,41 @@ TEXT_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
 VISION_MODELS = ["qwen/qwen3.8-27b", "meta-models/muse-spark-open"]
 SPEECH_MODELS = ["whisper-large-v3", "whisper-large-v3-turbo"]
 
+# Keys kept in platform_secrets besides the AI providers': Sarvam's key and the Neo4j password.
+OTHER_SECRETS = {"sarvam": "Sarvam AI", "neo4j": "Neo4j password"}
+SECRET_PROVIDERS = Literal["groq", "gemini", "sarvam", "neo4j"]
+
+# The hackathon add-ons (BUILD.md). Each starts off, and off means the app behaves exactly as before.
+ADDON_SWITCHES = {
+    "sarvam.enabled": ("Sarvam AI", "Use Sarvam for Hindi and English speech, voice and translation (needs the sarvam_terms sign-off; made-up patients only)"),
+    "neo4j.enabled": ("Neo4j", "Keep a read-only Neo4j copy for DiagnoFast's graphs (made-up patients only)"),
+    "diagnofast.graph_followups": ("DiagnoFast add-ons", "Follow-up questions guided by the question graph"),
+    "diagnofast.doctor_like_interview": ("DiagnoFast add-ons", "Doctor-like interview: known context, probing vague answers, a warmer tone"),
+    "diagnofast.bookings": ("DiagnoFast add-ons", "OPD bookings, queue numbers, the demo SMS outbox and the patient's status page"),
+    "diagnofast.slot_login": ("DiagnoFast add-ons", "Slot QR login with a phone number and a one-time code"),
+    "diagnofast.walkin_suggestion": ("DiagnoFast add-ons", "Department suggestion for walk-ins, shown to staff only"),
+    "diagnofast.review_feedback": ("DiagnoFast add-ons", "Ask the reviewing doctor what they wish had been asked"),
+    "referrals.network_view": ("ReferralLoop add-ons", "Referral network view for staff: paths, overdue loops, specialist load (uses Neo4j when on)"),
+    "conflicts.medicine_checks": ("Medicine checks", "Possible medicine and allergy conflicts across doctors, for staff only (exact names; no salt matching)"),
+    "sarvam.llm": ("Sarvam AI", "Also try Sarvam's chat model as a third AI provider, last, for text only (stretch)"),
+}
+
 HELD_FEATURES = {
     "features.diagnofast_investigations": "DiagnoFast: investigations to consider",
     "features.patient_pack_brief": "Patient packs: AI brief and questions",
 }
 
+# Held for patient safety, not for a regulatory view. Ask reminders_on(), never this key.
+REMINDERS = "features.prescription_reminders"
+
 SETTINGS: Dict[str, dict] = {
+    **{key: {"section": section, "label": label, "type": "bool", "default": False} for key, (section, label) in ADDON_SWITCHES.items()},
+    "sarvam.stt_model": {"section": "Sarvam AI", "label": "Speech to text model", "type": "model", "choices": ["saaras:v4", "saaras:v3"], "default": "saaras:v4"},
+    "sarvam.tts_model": {"section": "Sarvam AI", "label": "Voice model", "type": "model", "choices": ["bulbul:v4-flash", "bulbul:v3"], "default": "bulbul:v4-flash"},
+    "sarvam.voice_hi": {"section": "Sarvam AI", "label": "Hindi voice", "type": "text", "max_length": 60, "default": "aparna_hi_customer"},
+    "sarvam.voice_en": {"section": "Sarvam AI", "label": "English voice", "type": "text", "max_length": 60, "default": "neha_en_customer"},
+    "sarvam.chat_model": {"section": "Sarvam AI", "label": "Chat model (third provider)", "type": "model", "choices": ["sarvam-105b", "sarvam-105b-conversations"], "default": "sarvam-105b"},
+    "sarvam.translate_model": {"section": "Sarvam AI", "label": "Translation model", "type": "model", "choices": ["mayura:v1", "sarvam-translate:v1"], "default": "mayura:v1"},
     "ai.model.clinscribe_note": {"section": "AI models", "label": "ClinScribe: drafting notes", "type": "model", "choices": TEXT_MODELS, "default": "openai/gpt-oss-120b"},
     "ai.model.prescription_explain": {"section": "AI models", "label": "Prescription: explaining to patients", "type": "model", "choices": TEXT_MODELS, "default": "openai/gpt-oss-20b"},
     "ai.model.prescription_plan": {"section": "AI models", "label": "Prescription: planning the daily times", "type": "model", "choices": TEXT_MODELS, "default": "openai/gpt-oss-120b"},
@@ -83,6 +114,11 @@ SETTINGS: Dict[str, dict] = {
     # Held until a written regulatory view arrives (audit plan D3, WI-112). Off means absent from the
     # screen and refused by the API, not only hidden.
     **{key: {"section": "Held for regulatory review", "label": label, "type": "bool", "default": False} for key, label in HELD_FEATURES.items()},
+    REMINDERS: {
+        "section": "Held for patient safety", "label": "Prescription Analyzer: medicine times, schedule and reminders", "type": "bool", "default": False,
+        "note": "Known faults can show a weekly medicine as daily, set the wrong days or miss doses. Use it with made-up patients only. "
+                "Before any real use it must be rebuilt from exact phrases a doctor has approved.",
+    },
 }
 
 
@@ -141,6 +177,13 @@ def get(key: str, db: Optional[sqlite3.Connection] = None) -> Any:
     finally:
         if db is None:
             connection.close()
+
+
+def reminders_on(db: Optional[sqlite3.Connection] = None) -> bool:
+    """Whether the Prescription Analyzer may give times, days, lengths and reminders. The only place that
+    decides. Off with real patient data and in judge mode whatever the switch says, and off for anything
+    but a stored true. In judge mode anyone can sign in as the seeded administrator: the password is published."""
+    return not settings.allow_real_patient_data and not judge.active() and get(REMINDERS, db) is True
 
 
 def model_for(tool: str) -> str:
@@ -250,6 +293,10 @@ def public_config(user=Depends(require_user), db: sqlite3.Connection = Depends(g
     return {
         "tools": enabled_tools(db),
         "ai_ready": bool(provider_order(db)),
+        # Without the list, medicine names read from a prescription can't be checked. The page says so.
+        "medicine_list_ready": medicine_names.installed(),
+        # CareFlow's live stream exists only with MongoDB change streams on; otherwise the page refreshes.
+        "careflow_stream": bool(settings.mongodb_change_streams),
         "defaults": {
             "referrals_routine_days": get("referrals.routine_days", db),
             "referrals_urgent_days": get("referrals.urgent_days", db),
@@ -258,18 +305,26 @@ def public_config(user=Depends(require_user), db: sqlite3.Connection = Depends(g
             "clinscribe_custom_headings": get("clinscribe.custom_headings", db),
         },
         "features": {key.split(".", 1)[1]: bool(get(key, db)) for key in HELD_FEATURES},
+        "addons": {key: bool(get(key, db)) for key in ADDON_SWITCHES},
         "can_administer": user["role"] == "doctor" and user["account_status"] == "verified" and is_platform_admin(db, user),
+        # Judge mode: the workspace says the patients are made up, and opens the demo patient's chart.
+        "judge_mode": judge.active(),
+        "judge_patient_id": judge.demo_chart_id(db, user),
     }
 
 
 @router.get("/settings")
 def list_settings(user=Depends(require_doctor), db: sqlite3.Connection = Depends(get_db)) -> dict:
+    from backend import addons  # addons reads this module's settings, so it is imported here
+
     stored = _stored(db)
+    if judge.active():
+        stored[REMINDERS] = False  # what it really is there, even if a true was stored earlier
     keys = {}
-    for provider in PROVIDERS:
+    for provider, label in {**PROVIDERS, **OTHER_SECRETS}.items():
         row = db.execute("SELECT last_four FROM platform_secrets WHERE name = ?", (f"{provider}_api_key",)).fetchone()
         keys[provider] = {
-            "label": PROVIDERS[provider],
+            "label": label,
             "configured": bool(api_key(db, provider)),
             "source": "environment" if getattr(settings, f"{provider}_api_key") else ("settings" if row else None),
             "last_four": row["last_four"] if row else None,
@@ -280,6 +335,8 @@ def list_settings(user=Depends(require_doctor), db: sqlite3.Connection = Depends
         "setup": setup_steps(db),
         "ai_key": keys["groq"],
         "ai_keys": keys,
+        # Why a switched-on add-on still won't run, so the page can say so beside the switch.
+        "addon_blockers": addons.blockers(db),
     }
 
 
@@ -289,6 +346,9 @@ def save_setting(
 ) -> dict:
     _require_admin(db, user, "platform.setting.save")
     value = validate(key, request.value)
+    if key == REMINDERS and value and judge.active():
+        audit.record_denied(user, "platform.setting.save", None, "reminders stay off in judge mode")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Medicine times and reminders always stay off in judge mode, for patient safety.")
     db.execute(
         """
         INSERT INTO platform_settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
@@ -303,7 +363,7 @@ def save_setting(
 @router.put("/ai-key")
 def save_ai_key(
     request: ApiKey,
-    provider: Literal["groq", "gemini"] = Query("groq"),
+    provider: SECRET_PROVIDERS = Query("groq"),
     user=Depends(require_doctor),
     db: sqlite3.Connection = Depends(get_db),
 ) -> dict:
@@ -325,7 +385,7 @@ def save_ai_key(
 
 @router.delete("/ai-key", status_code=status.HTTP_204_NO_CONTENT)
 def delete_ai_key(
-    provider: Literal["groq", "gemini"] = Query("groq"),
+    provider: SECRET_PROVIDERS = Query("groq"),
     user=Depends(require_doctor),
     db: sqlite3.Connection = Depends(get_db),
 ) -> None:

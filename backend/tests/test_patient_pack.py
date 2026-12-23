@@ -4,6 +4,7 @@
 server was seen to send. The live check is in backend/tests/live/test_live_patient_pack.py.
 """
 import json
+import re
 from datetime import date, timedelta
 
 import httpx
@@ -311,6 +312,104 @@ def test_the_phone_scan_catches_a_number_ending_a_sentence_but_not_a_decimal(tex
     assert bool(knowledge.FORBIDDEN["phone number"].search(text)) is found
 
 
+# Random record IDs are letters and digits, so about 1 in 300 holds ten digits in a row that look like a mobile number.
+PHONE_SHAPED = "08a90ddd-8164-4f85-a3d6-9833978537e1"
+OTHER_RECORD = "5c208710-0186-483c-b6bd-aaaaaaaaaaaa"
+
+
+def note_with_id(doctor, patient, text, item_id=PHONE_SHAPED):
+    """A signed note waiting to be sent, under a chosen ID instead of a random one."""
+    grant(doctor, patient["id"], "patient_pack")
+    signed_note(doctor, patient, text)
+    db = connect()
+    db.execute("UPDATE pack_items SET id = ? WHERE patient_id = ?", (item_id, patient["id"]))
+    db.commit()
+    db.close()
+
+
+@pytest.mark.parametrize("item_id", [PHONE_SHAPED, "08a90ddd-8164-4f85-ab91-9833978537e1", "08a90ddd-8164-4f85-a3d6-ab9833978537"])
+def test_a_record_whose_own_id_looks_like_a_phone_number_is_sent(server, doctor, patient, item_id):
+    assert knowledge.FORBIDDEN["phone number"].search(item_id)
+    note_with_id(doctor, patient, "\n".join(["Rash after penicillin in 2019. " * 10] * 4), item_id)
+    run_worker(server)
+    assert item_state(patient)[0]["state"] == "ready"
+    db = connect()
+    rendered = render.render(db, item_id, "clinical_note", "note-1")
+    db.close()
+    assert stored_text(server) == rendered and rendered.count(render.tag(item_id)) > 1  # sent whole, tags included
+
+
+@pytest.mark.parametrize("label", list(knowledge.FORBIDDEN))
+def test_no_check_reads_the_records_own_id(server, doctor, patient, monkeypatch, label):
+    """Only the phone check can match an ID today. This keeps it true for each check if its pattern changes."""
+    monkeypatch.setitem(knowledge.FORBIDDEN, label, re.compile(PHONE_SHAPED[-12:]))
+    note_with_id(doctor, patient, "Rash after penicillin in 2019.")
+    run_worker(server)
+    assert item_state(patient)[0]["state"] == "ready"
+
+
+@pytest.mark.parametrize("text, label", [
+    ("Call 9876543210.", "phone number"),
+    ("9876543210", "phone number"),  # on the line under the tag
+    (f"{render.tag(PHONE_SHAPED)}9876543210", "phone number"),
+    (f"9876543210{render.tag(PHONE_SHAPED)}", "phone number"),
+    (f"5{render.tag(PHONE_SHAPED)}9876543210", "phone number"),  # taking the tag out must not make this 11 digits
+    (f"9876543210{render.tag(PHONE_SHAPED)}5", "phone number"),
+    ("[pack-item:9876543210]", "phone number"),
+    ("[pack-item:08a90ddd-8164-4f85-a3d6-9876543210ab]", "phone number"),
+    (render.tag(PHONE_SHAPED).upper(), "phone number"),  # not this record's exact tag
+    (PHONE_SHAPED, "phone number"),  # nor is the ID on its own
+    ("a" * (render.TAG_EVERY + 1) + "\n9876543210", "phone number"),  # just after a repeated tag
+    ("a" * render.TAG_EVERY + "\n9876543210\nNext line", "phone number"),  # just before one
+    ("Write to ravi@example.com", "email address"),
+    ("Key gsk_abcdefghij12", "key or token"),
+    ("mongodb://user:secret@host", "connection string"),
+    ("DOB: 01/05/1970", "date of birth"),
+    ("DOB: \u0966\u0967/05/1970", "date of birth"),  # Devanagari digits
+])
+def test_private_details_are_still_held_beside_or_inside_a_tag(server, doctor, patient, text, label):
+    note_with_id(doctor, patient, text)
+    run_worker(server)
+    item = item_state(patient)[0]
+    assert stored_text(server) == "" and item["state"] == "held" and label in item["last_error"]
+
+
+def test_a_phone_number_inside_another_records_tag_is_held(server, doctor, patient):
+    note_with_id(doctor, patient, render.tag(PHONE_SHAPED), item_id=OTHER_RECORD)
+    run_worker(server)
+    assert stored_text(server) == "" and item_state(patient)[0]["state"] == "held"
+
+
+@pytest.mark.parametrize("text", [
+    f"Platelets 98765{render.tag(PHONE_SHAPED)}43210",
+    "a" * (render.TAG_EVERY - 5) + " 98765\n43210 noted",
+    "a" * render.TAG_EVERY + "98765\n43210 noted",  # a repeated tag falls between the two
+])
+def test_ignoring_the_tag_never_joins_two_numbers_into_one(server, doctor, patient, text):
+    note_with_id(doctor, patient, text)
+    run_worker(server)
+    assert item_state(patient)[0]["state"] == "ready"
+
+
+def test_rebuilding_a_pack_sends_a_wrongly_held_record_and_holds_a_real_number_again(server, doctor, patient):
+    note_with_id(doctor, patient, "Rash after penicillin in 2019.")
+    db = connect()
+    db.execute("UPDATE pack_items SET state = 'held', last_error = 'looks like a phone number'")
+    db.commit()
+    run_worker(server)
+    assert item_state(patient)[0]["state"] == "held"  # nothing looks at a held record by itself
+    sync.rebuild(db, patient["id"])
+    db.commit()
+    run_worker(server)
+    assert item_state(patient)[0]["state"] == "ready"
+    db.execute("UPDATE clinical_note_versions SET content = replace(content, 'in 2019', '9876543210')")
+    sync.rebuild(db, patient["id"])
+    db.commit()
+    db.close()
+    run_worker(server)
+    assert item_state(patient)[0]["state"] == "held"
+
+
 def test_a_corrected_record_replaces_its_old_text(server, doctor, patient):
     grant(doctor, patient["id"], "patient_pack")
     signed_note(doctor, patient, "Rash after penicillin.")
@@ -489,30 +588,42 @@ def test_an_xray_sends_its_description_and_never_the_file(server, doctor, patien
 
 
 def medicine(name="Azee 500", legibility="clear"):
+    from backend.prescription.analyzer import ConfirmedMedicine
+
     field = lambda value: {"value": value, "legibility": "clear"}  # noqa: E731
-    return {"name": {"value": name, "legibility": legibility}, "dose": field("500 mg"), "frequency": field("OD"), "duration": field("3 days"), "notes": field("")}
+    return ConfirmedMedicine.model_validate(
+        {"name": {"value": name, "legibility": legibility}, "dose": field("500 mg"), "frequency": field("OD"), "duration": field("3 days"), "notes": field("")}
+    )
 
 
-def test_a_saved_prescription_is_labelled_as_the_patients_own(server, client, doctor, person):
+def save(account, monkeypatch, *medicines, confirmed=(0,)):
+    """Saving works from a stored reading: read a photo with a fake AI, then save the ticked cards."""
+    from backend.tests.test_prescription import read_as
+
+    reading_id = read_as(account, monkeypatch, *medicines)
+    return account.post("/api/prescription/save", json={"reading_id": reading_id, "confirmed": list(confirmed)})
+
+
+def test_a_saved_prescription_is_labelled_as_the_patients_own(server, client, doctor, person, monkeypatch):
     from backend.tests.conftest import linked_patient
 
     account, record = linked_patient(doctor, person)
     grant(doctor, record["id"], "patient_pack")
-    assert account.post("/api/prescription/save", json={"medicines": [medicine()]}).status_code == 201
+    assert save(account, monkeypatch, medicine()).status_code == 201
     run_worker(server)
     text = stored_text(server)
     assert "Azee 500: 500 mg, OD, 3 days" in text and "not checked by a clinician" in text
 
 
-def test_an_unreadable_medicine_cant_be_saved(server, doctor, person):
+def test_an_unreadable_medicine_cant_be_saved(server, doctor, person, monkeypatch):
     from backend.tests.conftest import linked_patient
 
     account, _record = linked_patient(doctor, person)
-    assert account.post("/api/prescription/save", json={"medicines": [medicine(legibility="unreadable")]}).status_code == 422
+    assert save(account, monkeypatch, medicine(legibility="unreadable")).status_code == 422
 
 
-def test_saving_needs_a_patient_record(server, person):
-    assert person("patient").post("/api/prescription/save", json={"medicines": [medicine()]}).status_code == 409
+def test_saving_needs_a_patient_record(server, person, monkeypatch):
+    assert save(person("patient"), monkeypatch, medicine()).status_code == 409
 
 
 def test_a_note_reaches_the_pack_only_once_signed_and_without_its_transcript(server, doctor, patient, monkeypatch):
@@ -524,7 +635,9 @@ def test_a_note_reaches_the_pack_only_once_signed_and_without_its_transcript(ser
     run_worker(server)
     assert stored_text(server) == ""  # a draft is still only a draft
 
-    assert doctor.post(f"/api/addons/clinscribe/notes/{note['id']}/approve", json={"acknowledge_flags": True}).status_code == 200
+    from backend.tests.test_clinscribe import sign
+
+    assert sign(doctor, note).status_code == 200
     run_worker(server)
     text = stored_text(server)
     assert "Cough for three days" in text and "Signed consultation note" in text
@@ -567,7 +680,8 @@ def test_a_referral_outcome_flows_back_into_the_pack(server, doctor, patient, sp
     referral_id = refer(doctor, specialist, patient)
     accept(specialist, referral_id)
     base = f"/api/addons/referrals/{referral_id}"
-    assert specialist.post(f"{base}/appointments", json={"scheduled_at": "2026-12-01T10:30", "booked": True}).status_code == 201
+    visit = f"{date.today() + timedelta(days=3)}T10:30"  # a fixed date is refused once it is a year old
+    assert specialist.post(f"{base}/appointments", json={"scheduled_at": visit, "booked": True}).status_code == 201
     assert specialist.patch(f"{base}/status", json={"status": "attended"}).status_code == 200
     assert specialist.post(f"{base}/outcome", data={"summary": "Echo was normal.", "recommendations": "Review in a year."}).status_code == 201
     run_worker(server)

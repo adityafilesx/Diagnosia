@@ -17,7 +17,7 @@ export const STAGES = [
     {
         title: 'After the visit',
         tools: [
-            { id: 'prescription', label: 'Prescription Analyzer', blurb: 'Reads a prescription photo and explains it in plain words.' },
+            { id: 'prescription', label: 'Prescription Analyzer', blurb: 'Reads a prescription photo and says what each medicine is for.' },
             { id: 'referrals', label: 'ReferralLoop', blurb: 'Follows a referral from request to returned outcome.' },
             { id: 'discharge', label: 'DischargeCare', blurb: 'Turns a discharge plan into a checklist for the family.' },
         ],

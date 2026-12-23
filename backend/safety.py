@@ -33,6 +33,16 @@ REQUIRED_SIGNOFFS = {
     "meko_agreement": "Signed data agreement with Meko and Yugabyte before patient packs hold any real record",
 }
 
+# Approvals that gate one optional feature, even with made-up patients. They aren't needed for real
+# patients, because those features stop completely when real patient data is allowed.
+FEATURE_SIGNOFFS = {
+    "sarvam_terms": "Sarvam account set to zero retention and opted out of model training (its default is to train)",
+}
+
+
+def signed_off(db: sqlite3.Connection, item: str) -> bool:
+    return db.execute("SELECT 1 FROM governance_signoffs WHERE item = ? AND revoked_at IS NULL", (item,)).fetchone() is not None
+
 
 @dataclass
 class Check:
@@ -112,6 +122,11 @@ def assert_safe_to_start(db: sqlite3.Connection) -> None:
         problems.append(
             "Demo mode is on outside development. Set CURAI_DEMO_MODE=0, or CURAI_DEMO_OUTSIDE_DEVELOPMENT=1 "
             "if this really is a public demo with made-up patients"
+        )
+    if settings.judge_mode and (not settings.demo_mode or settings.allow_real_patient_data):
+        problems.append(
+            "CURAI_JUDGE_MODE signs any visitor in to a demo account, so it needs demo mode on "
+            "and ALLOW_REAL_PATIENT_DATA off"
         )
     if is_production():
         problems += [f"{check.name}: {check.detail}" for check in _configuration_checks() if not check.passed]

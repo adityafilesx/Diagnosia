@@ -117,8 +117,11 @@ def _send(db: sqlite3.Connection, client: meko.MekoClient, item: sqlite3.Row, po
         db.commit()
         return
     data = text.encode("utf-8")
+    # This record's own random ID can look like a phone number, so it alone is left out of the check. The
+    # brackets stay, so the text on either side is never joined, and any other tag-shaped text is still read.
+    checked = text.replace(render.tag(item["id"]), render.tag(""))
     for label, pattern in knowledge.FORBIDDEN.items():
-        if pattern.search(text):
+        if pattern.search(checked):
             # Held for a person, not cleaned, the same as the shared knowledge files.
             update(db, "pack_items", item["id"], state="held", last_error=f"looks like a {label}"[:60], updated_at=now.isoformat())
             db.commit()

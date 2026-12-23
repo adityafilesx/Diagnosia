@@ -17,8 +17,17 @@ from backend.tests.conftest import grant, linked_patient, verified_organization
 PUBLIC = {("POST", "/api/auth/register"), ("POST", "/api/auth/login"), ("POST", "/api/auth/logout")}
 # Explicit deployment configuration gates self-service visits; no existing chart is exposed.
 PUBLIC |= {("GET", "/api/diagnofast/kiosk"), ("POST", "/api/diagnofast/kiosk/intakes")}
+# Public like the kiosk itself: refused unless a kiosk doctor is configured, and rate-limited.
+PUBLIC |= {("POST", "/api/diagnofast/kiosk/consent-audio")}
+# The slot QR login: public by design, behind its switch, rate-limited, and proved by a one-time code.
+PUBLIC |= {("GET", "/api/opd/qr/{slot_code}"), ("POST", "/api/opd/qr/{slot_code}/otp"),
+           ("POST", "/api/opd/qr/{slot_code}/verify"), ("POST", "/api/opd/qr/{slot_code}/choose")}
 # Health checks for a host or load balancer. They say only ok, or which of two checks failed.
 PUBLIC |= {("GET", "/healthz"), ("GET", "/readyz")}
+# Judge mode's demo door and its status. Both are 404 or "off" unless judge mode is on, which needs
+# demo mode and made-up patients only (backend/judge.py, tested in test_judge_mode.py).
+JUDGE_ROUTES = {("GET", "/demo/open"), ("GET", "/api/demo/status")}
+PUBLIC |= JUDGE_ROUTES
 # DiagnoFast's patient has no account. The one-interview link in the path is the credential.
 LINK_ROUTES = {
     ("GET", "/api/diagnofast/patient/{token}"),
@@ -26,6 +35,9 @@ LINK_ROUTES = {
     ("POST", "/api/diagnofast/patient/{token}/answer"),
     ("POST", "/api/diagnofast/patient/{token}/transcribe"),
     ("POST", "/api/diagnofast/patient/{token}/help"),
+    ("POST", "/api/diagnofast/patient/{token}/consent-audio"),
+    ("GET", "/api/diagnofast/patient/{token}/status"),
+    ("POST", "/api/diagnofast/patient/{token}/status-audio"),
 }
 FAKE_ID = "00000000-0000-0000-0000-000000000000"
 
@@ -58,7 +70,7 @@ GATES = (
     "_editable", "_side", "_change", "_decide", "_is_receiver", "_require_admin",
 
     "_readable_intake", "_open_intake", "_open_workflow", "_allowed", "gate_staff", "open_pack",
-    "_kiosk_doctor",
+    "_kiosk_doctor", "_managed_slot", "_managed_booking", "_managed_doctors", "_open_slot", "_finished_intake", "_network_scope",
 )
 NEEDS_NO_RECORD = {
     "register", "login", "logout", "me", "my_status", "accept_invitation", "system_status", "system_readiness",
@@ -66,7 +78,7 @@ NEEDS_NO_RECORD = {
     "mark_notification_read", "get_practitioner", "save_practitioner", "create_organization", "list_organizations",
     "list_mappings", "inbox", "sent", "exception_queue", "board", "follow_up", "call_list", "read", "explain",
     "read_aloud", "calendar", "upload_report", "create_referral", "create_episode",
-    "public_config", "list_settings", "forms", "queue",
+    "public_config", "list_settings", "forms", "queue", "demo_status",
 }
 
 
@@ -93,8 +105,22 @@ def test_a_made_up_link_opens_nothing(client, method, path):
     body = {"json": {"language": "en-IN", "consent": True}} if path.endswith("start") else {"data": {"text": "hello"}}
     if path.endswith("transcribe"):
         body = {"files": {"audio": ("answer.webm", b"synthetic", "audio/webm")}}
+    if path.endswith("consent-audio"):
+        body = {"json": {"language": "en-IN", "kind": "interview"}}
     response = client.request(method, filled(path), **({} if method == "GET" else body))
     assert response.status_code == 404
+
+
+def test_the_sweep_sees_the_judge_routes():
+    assert JUDGE_ROUTES <= set(ALL_ROUTES)
+
+
+@pytest.mark.parametrize("tool", ["diagnofast", "clinscribe", "lablens", "prescription", "referrals", "discharge", "nope"])
+def test_with_judge_mode_off_the_demo_door_signs_nobody_in(client, tool):
+    client.cookies.clear()
+    response = client.get(f"/demo/open?tool={tool}", follow_redirects=False)
+    assert response.status_code == 404
+    assert "set-cookie" not in response.headers
 
 
 @pytest.mark.parametrize("method, path", [route for route in ALL_ROUTES if route not in PUBLIC | LINK_ROUTES])

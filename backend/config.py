@@ -49,6 +49,13 @@ class Settings:
     documents_dir: Path = field(
         default_factory=lambda: Path(os.environ.get("CURAI_DOCUMENTS", STORAGE_DIR / "documents"))
     )
+    # The list medicine names are checked against. Never in git: see agent_context.md, Licences.
+    medicine_list: Path = field(
+        default_factory=lambda: Path(
+            os.environ.get("CURAI_MEDICINE_LIST")
+            or ROOT_DIR / "datasets" / "medicines" / "indian-medicine-dataset" / "DATA" / "indian_medicine_data.csv"
+        )
+    )
     # A JSON key ring kept outside the repository and away from the documents. See vault.py.
     document_key_file: str = field(default_factory=lambda: os.environ.get("CURAI_DOCUMENT_KEY_FILE", ""))
     # development, staging or production. Anything unknown counts as production.
@@ -61,6 +68,9 @@ class Settings:
     enable_external_messaging: bool = field(default_factory=lambda: os.environ.get("ENABLE_EXTERNAL_MESSAGING") == "1")
     # Set CURAI_HTTPS=1 in production so session cookies are HTTPS-only.
     cookie_secure: bool = field(default_factory=lambda: os.environ.get("CURAI_HTTPS") == "1")
+    # A signed-in session ends after this many minutes with no activity (background polling doesn't
+    # count). 0 turns the idle limit off; the absolute lifetime in auth.py still applies.
+    session_idle_minutes: int = field(default_factory=lambda: int(os.environ.get("CURAI_SESSION_IDLE_MINUTES", "30")))
     # A self-service kiosk sends new visits only to this verified doctor's queue.
     diagnofast_kiosk_doctor_id: str = field(default_factory=lambda: os.environ.get("DIAGNOFAST_KIOSK_DOCTOR_ID", ""))
     # An interview link that is never opened stops working after this. Once started, the patient has the
@@ -79,7 +89,7 @@ class Settings:
     allowed_ai_hosts: tuple = field(default_factory=lambda: tuple(
         host.strip().lower()
         for host in os.environ.get(
-            "CURAI_ALLOWED_AI_HOSTS", "api.groq.com,generativelanguage.googleapis.com,localhost,127.0.0.1"
+            "CURAI_ALLOWED_AI_HOSTS", "api.groq.com,generativelanguage.googleapis.com,api.sarvam.ai,localhost,127.0.0.1"
         ).split(",")
         if host.strip()
     ))
@@ -92,11 +102,23 @@ class Settings:
             "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai"
         ).rstrip("/")
     )
+    # Sarvam AI, for Hindi and English speech and translation (docs/integrations/SARVAM.md). Used only when
+    # the Settings switch is on, the sarvam_terms sign-off is recorded, and real patient data is not allowed.
+    sarvam_api_key: str = field(default_factory=lambda: _real_key(os.environ.get("SARVAM_API_KEY", "")))
+    sarvam_base_url: str = field(default_factory=lambda: os.environ.get("SARVAM_BASE_URL", "https://api.sarvam.ai").rstrip("/"))
+    # Neo4j, a read-only copy for DiagnoFast's graphs (docs/integrations/NEO4J.md). SQLite stays the record.
+    neo4j_uri: str = field(default_factory=lambda: os.environ.get("NEO4J_URI", "").strip())
+    neo4j_user: str = field(default_factory=lambda: os.environ.get("NEO4J_USER", "neo4j").strip())
+    neo4j_api_key: str = field(default_factory=lambda: _real_key(os.environ.get("NEO4J_PASSWORD", "")))  # the password
+    neo4j_database: str = field(default_factory=lambda: os.environ.get("NEO4J_DATABASE", "neo4j").strip())
     # Optional integrations. Each is off unless set to exactly 1, and none is needed to run the app.
     # Demo mode is on by default only for development. Anywhere else it needs CURAI_DEMO_MODE=1 and also
     # CURAI_DEMO_OUTSIDE_DEVELOPMENT=1, or the app refuses to start (safety.assert_safe_to_start).
     demo_mode: bool = field(default_factory=lambda: _demo_mode(os.environ.get("CURAI_DEMO_MODE")))
     demo_outside_development: bool = field(default_factory=lambda: _flag("CURAI_DEMO_OUTSIDE_DEVELOPMENT"))
+    # A public demo for judges: each tool on the home page opens signed in to a seeded made-up account.
+    # Only with demo mode on and real patient data off; otherwise the app refuses to start (backend/judge.py).
+    judge_mode: bool = field(default_factory=lambda: _flag("CURAI_JUDGE_MODE"))
     mongodb_enabled: bool = field(default_factory=lambda: _flag("ENABLE_MONGODB_ATLAS_INTEGRATION"))
     mongodb_uri: str = field(default_factory=lambda: _real_key(os.environ.get("MONGODB_ATLAS_URI", "")))
     mongodb_database: str = field(default_factory=lambda: os.environ.get("MONGODB_DATABASE_NAME") or os.environ.get("MONGODB_DATABASE") or "curai_atlas")
@@ -122,6 +144,11 @@ class Settings:
 
 
 settings = Settings()
+
+
+def judge_mode_active() -> bool:
+    """Judge mode takes effect only with demo mode on and real patient data off."""
+    return settings.judge_mode and settings.demo_mode and not settings.allow_real_patient_data
 
 
 def neural_tts_allowed() -> bool:
