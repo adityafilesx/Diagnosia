@@ -435,8 +435,9 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
 - **Non-daily medicines can still get a daily reminder.** An independent check (23 December 2026) gave 474
   non-daily phrasings; 198 became daily, such as "wekly", "every 7-10 days", "सात दिन में एक बार" and "once a week"
   written only in the doctor's overall notes. So does methotrexate written only "OD": that needs a doctor-approved
-  list of medicines that are normally weekly. A few daily phrasings go the other way ("OD including Sundays" becomes
-  Sundays only). A stricter version is on `fix/WI-A3-daily-only-when-understood`, but it failed its patient-safety
+  list of medicines that are normally weekly. **Daily medicines can also become weekly, which the older code
+  didn't do:** "1 mon" (one month) is read as Monday, so amlodipine or insulin for "1 mon" is reminded on Mondays only,
+  and "OD including Sundays" becomes Sundays only. This must be fixed before the branch is merged. A stricter version is on `fix/WI-A3-daily-only-when-understood`, but it failed its patient-safety
   review: it can hide the reminder for an important daily medicine such as insulin. Don't use the reminders with
   real patients until this is settled.
 - **A plain "Yes" with the AI down.** If the form's own urgent question (chest pain, breathlessness,
