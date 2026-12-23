@@ -7,7 +7,9 @@ python-dotenv==1.*
 email-validator==2.*
 argon2-cffi==23.*
 numpy<2.3
-pillow>=10
+# Pillow below 13 has published security advisories (pip-audit, December 2026). CVE-2026-137940 (ImageMath, which
+# we don't use) is still open in 13.0.0, the newest release: raise this floor when PyPI has the fix.
+pillow>=13
 httpx==0.27.*
 # Neural Indian English and Hindi question playback; browser voice remains the fallback.
 edge-tts>=7.2,<8

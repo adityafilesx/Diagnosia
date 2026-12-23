@@ -31,7 +31,7 @@ def test_a_date_or_a_date_and_time_is_accepted(clinic, referral, when):
     response = offer(clinic, referral["id"], when, booked=True)
     assert response.status_code == 201
     saved = response.json()["appointments"][0]["scheduled_at"]
-    assert saved.startswith(soon(5)) and " " not in saved  # stored in one form: a date, or date, T, time
+    assert saved.startswith(when[:10]) and " " not in saved  # stored in one form: a date, or date, T, time
 
 
 def test_booked_cannot_be_set_with_no_appointment(clinic, referral):

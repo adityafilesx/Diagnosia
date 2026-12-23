@@ -1,11 +1,15 @@
 """OPD bookings: slots, queue numbers, the department from the booking, and the demo SMS outbox (step 4)."""
+from datetime import date, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pytest
 
 from backend.db import connect
 
-TODAY = "2026-11-22"
+
+def day_from_today(days=0):
+    """Worked out when a test asks, not at import, so a run that crosses midnight still means today."""
+    return (date.today() + timedelta(days=days)).isoformat()
 
 
 def switch(key="diagnofast.bookings", value=True):
@@ -23,7 +27,8 @@ def bookings_on(client):
     switch()
 
 
-def make_slot(staff, form_id="general_physician", starts="09:00", ends="10:00", day=TODAY):
+def make_slot(staff, form_id="general_physician", starts="09:00", ends="10:00", day=None):
+    day = day or day_from_today()
     response = staff.post("/api/opd/slots", json={"form_id": form_id, "starts_at": f"{day}T{starts}", "ends_at": f"{day}T{ends}"})
     assert response.status_code == 201, response.text
     return response.json()
@@ -34,16 +39,18 @@ def book(staff, slot, name="Asha Verma", phone="9876543210", **extra):
 
 
 def test_everything_is_off_until_switched_on(doctor):
-    assert doctor.post("/api/opd/slots", json={"form_id": "ent", "starts_at": f"{TODAY}T09:00", "ends_at": f"{TODAY}T10:00"}).status_code == 403
+    today = day_from_today()
+    assert doctor.post("/api/opd/slots", json={"form_id": "ent", "starts_at": f"{today}T09:00", "ends_at": f"{today}T10:00"}).status_code == 403
     assert doctor.get("/api/opd/bookings").status_code == 403
 
 
 def test_a_booking_gets_the_next_queue_number_for_that_doctor_that_day(doctor, bookings_on):
-    morning = make_slot(doctor)
-    later = make_slot(doctor, starts="11:00", ends="12:00")
+    today, next_day = day_from_today(), day_from_today(1)
+    morning = make_slot(doctor, day=today)
+    later = make_slot(doctor, starts="11:00", ends="12:00", day=today)
     numbers = [book(doctor, slot, name=f"Patient {index}").json()["queue_number"] for index, slot in enumerate([morning, later, morning])]
     assert numbers == [1, 2, 3]
-    tomorrow = make_slot(doctor, day="2026-11-23")
+    tomorrow = make_slot(doctor, day=next_day)
     assert book(doctor, tomorrow).json()["queue_number"] == 1
 
 
@@ -96,8 +103,9 @@ def test_the_demo_outbox_message_is_neutral_and_sends_nothing(doctor, bookings_o
 
 
 def test_a_message_goes_the_evening_before_for_a_later_day(doctor, bookings_on):
-    booked = book(doctor, make_slot(doctor, day="2026-11-30")).json()
-    assert booked["message"]["send_at"] == "2026-11-29T18:00"
+    visit = date.today() + timedelta(days=8)
+    booked = book(doctor, make_slot(doctor, day=visit.isoformat())).json()
+    assert booked["message"]["send_at"] == f"{visit - timedelta(days=1)}T18:00"
 
 
 def test_the_link_can_be_sent_again_and_the_old_one_stops(doctor, client, bookings_on):
@@ -112,8 +120,9 @@ def test_the_link_can_be_sent_again_and_the_old_one_stops(doctor, client, bookin
 
 
 def test_the_bookings_list_shows_queue_department_and_interview_status(doctor, bookings_on):
-    book(doctor, make_slot(doctor, form_id="cardiology"))
-    [listed] = doctor.get(f"/api/opd/bookings?date={TODAY}").json()
+    today = day_from_today()
+    book(doctor, make_slot(doctor, form_id="cardiology", day=today))
+    [listed] = doctor.get(f"/api/opd/bookings?date={today}").json()
     assert listed["queue_number"] == 1
     assert listed["department"] == "Cardiology"
     assert listed["interview_status"] == "waiting"
@@ -121,10 +130,11 @@ def test_the_bookings_list_shows_queue_department_and_interview_status(doctor, b
 
 
 def test_a_stranger_cannot_see_or_book_into_another_doctors_slot(doctor, person, bookings_on):
-    slot = make_slot(doctor)
+    today = day_from_today()
+    slot = make_slot(doctor, day=today)
     stranger = person("doctor", "Zed", "Stranger")
     assert book(stranger, slot).status_code == 404
-    assert stranger.get(f"/api/opd/bookings?date={TODAY}").json() == []
+    assert stranger.get(f"/api/opd/bookings?date={today}").json() == []
     assert stranger.get("/api/opd/outbox").json() == []
 
 
@@ -156,5 +166,6 @@ def test_a_booking_for_a_patient_record_goes_through_the_access_gate(doctor, per
 
 
 def test_unknown_departments_are_refused(doctor, bookings_on):
-    response = doctor.post("/api/opd/slots", json={"form_id": "../../etc", "starts_at": f"{TODAY}T09:00", "ends_at": f"{TODAY}T10:00"})
+    today = day_from_today()
+    response = doctor.post("/api/opd/slots", json={"form_id": "../../etc", "starts_at": f"{today}T09:00", "ends_at": f"{today}T10:00"})
     assert response.status_code == 422

@@ -1,0 +1,5 @@
+# Git on Windows may turn line endings into CRLF. These files break if it does.
+# The frozen DiagnoFast test sets are checked against recorded hashes.
+backend/tests/ai_eval/diagnofast/** text eol=lf
+# Shell scripts, run from Git Bash or WSL.
+*.sh text eol=lf

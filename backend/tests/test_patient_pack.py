@@ -581,7 +581,8 @@ def test_a_referral_outcome_flows_back_into_the_pack(server, doctor, patient, sp
     referral_id = refer(doctor, specialist, patient)
     accept(specialist, referral_id)
     base = f"/api/addons/referrals/{referral_id}"
-    assert specialist.post(f"{base}/appointments", json={"scheduled_at": "2026-12-01T10:30", "booked": True}).status_code == 201
+    visit = f"{date.today() + timedelta(days=3)}T10:30"  # a fixed date is refused once it is a year old
+    assert specialist.post(f"{base}/appointments", json={"scheduled_at": visit, "booked": True}).status_code == 201
     assert specialist.patch(f"{base}/status", json={"status": "attended"}).status_code == 200
     assert specialist.post(f"{base}/outcome", data={"summary": "Echo was normal.", "recommendations": "Review in a year."}).status_code == 201
     run_worker(server)
