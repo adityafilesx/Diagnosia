@@ -240,6 +240,7 @@ const HELD_WORDS = {
         askHow: "Don't guess. Ask your doctor or pharmacist today how to take it.",
         checkPaper: 'Check your paper prescription and ask what it says.',
         checkPaperAndKeepDoses: "Check your paper prescription and ask what it says. Don't skip a dose because of this.",
+        askNote: 'Check your paper prescription and ask your doctor or pharmacist today what it says.',
         unreadDate: "We couldn't read the date. Ask the clinic.",
         anotherReason: "Your doctor may be giving a medicine for another reason. Don't stop it without asking.",
         fields: { dose: 'Dose', frequency: 'How often', day_pattern: 'Marks', duration: 'How long', notes: 'Notes' },
@@ -254,6 +255,7 @@ const HELD_WORDS = {
         askHow: 'अंदाज़ा न लगाएँ। आज ही अपने डॉक्टर या फार्मासिस्ट से पूछें कि इसे कैसे लेना है।',
         checkPaper: 'अपना काग़ज़ का पर्चा देखें और पूछें कि उसमें क्या लिखा है।',
         checkPaperAndKeepDoses: 'अपना काग़ज़ का पर्चा देखें और पूछें कि उसमें क्या लिखा है। इस वजह से कोई खुराक न छोड़ें।',
+        askNote: 'अपना काग़ज़ का पर्चा देखें और आज ही अपने डॉक्टर या फार्मासिस्ट से पूछें कि उसमें क्या लिखा है।',
         unreadDate: 'हम तारीख नहीं पढ़ पाए। क्लिनिक से पूछें।',
         anotherReason: 'हो सकता है डॉक्टर कोई दवा किसी और वजह से दे रहे हों। बिना पूछे उसे बंद न करें।',
         fields: { dose: 'खुराक', frequency: 'कितनी बार', day_pattern: 'निशान', duration: 'कितने समय तक', notes: 'नोट' },
@@ -302,7 +304,8 @@ function writtenLines(medicine, words) {
         ...Object.entries(words.fields).map(([key, label]) => writtenWords(medicine[key], label, words.unsure)),
         how,
         // "Don't skip a dose" would be wrong beside an unread "how often": a weekly medicine could be taken daily.
-        unreadWords(medicine, { duration, notes }, words, how ? words.checkPaper : words.checkPaperAndKeepDoses),
+        unreadWords(medicine, { duration }, words, how ? words.checkPaper : words.checkPaperAndKeepDoses),
+        unreadWords(medicine, { notes }, words, words.askNote), // a note may say which days, so nothing about doses
     ].filter(Boolean);
 }
 
@@ -315,7 +318,7 @@ function wholeLines(reading, words) {
     const { doctor_notes: notes, follow_up_date: next } = words.whole;
     return [
         writtenWords(reading.doctor_notes, notes, words.unsureOverall),
-        unreadWords(reading, { doctor_notes: notes }, words, words.checkPaperAndKeepDoses),
+        unreadWords(reading, { doctor_notes: notes }, words, words.askNote),
         writtenWords(reading.follow_up_date, next, words.unsureOverall),
         isUnread(reading.follow_up_date) ? h('p', {}, h('span', { class: 'muted' }, `${next}: `), h('mark', {}, words.unreadDate)) : null,
     ].filter(Boolean);

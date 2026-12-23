@@ -529,15 +529,20 @@ def test_saved_records_and_the_patient_pack_hold_only_written_words(doctor, pers
 
 # --- what a person sees and hears ------------------------------------------------------------------
 
-LENGTH_OR_NOTES = {
+LENGTH = {
     "en-IN": "Check your paper prescription and ask what it says. Don't skip a dose because of this.",
     "hi-IN": "अपना काग़ज़ का पर्चा देखें और पूछें कि उसमें क्या लिखा है। इस वजह से कोई खुराक न छोड़ें।",
+}
+# No "don't skip a dose" for a note: it may say which days, such as "every Sunday only".
+NOTE = {
+    "en-IN": "Check your paper prescription and ask your doctor or pharmacist today what it says.",
+    "hi-IN": "अपना काग़ज़ का पर्चा देखें और आज ही अपने डॉक्टर या फार्मासिस्ट से पूछें कि उसमें क्या लिखा है।",
 }
 HOW_TO_TAKE = {
     "en-IN": "Don't guess. Ask your doctor or pharmacist today how to take it.",
     "hi-IN": "अंदाज़ा न लगाएँ। आज ही अपने डॉक्टर या फार्मासिस्ट से पूछें कि इसे कैसे लेना है।",
 }
-CHECK_ONLY = {"en-IN": LENGTH_OR_NOTES["en-IN"].split(" Don't")[0], "hi-IN": LENGTH_OR_NOTES["hi-IN"].split(" इस वजह")[0]}
+CHECK_ONLY = {"en-IN": LENGTH["en-IN"].split(" Don't")[0], "hi-IN": LENGTH["hi-IN"].split(" इस वजह")[0]}
 NO_DATE = {"en-IN": "We couldn't read the date. Ask the clinic.", "hi-IN": "हम तारीख नहीं पढ़ पाए। क्लिनिक से पूछें।"}
 ANOTHER_REASON = {
     "en-IN": "Your doctor may be giving a medicine for another reason. Don't stop it without asking.",
@@ -651,11 +656,11 @@ def test_ai_text_added_to_an_answer_is_neither_shown_nor_read_aloud(shown):
 def test_every_unreadable_field_is_named_once_with_one_piece_of_advice(shown, language):
     page = shown(METHOTREXATE, language=language, doctor_notes=text_field("", "unreadable"), follow_up_date=text_field("", "unsure"))
     # "Don't skip a dose" is left out beside an unread "how often": nobody knows yet which day the dose is on.
-    for line in (unread_line(language, HOW_TO_TAKE, "frequency"), unread_line(language, CHECK_ONLY, "duration", "notes"),
-                 unread_line(language, LENGTH_OR_NOTES, "doctor_notes"), f"{LABELS[language]['follow_up_date']}: {NO_DATE[language]}"):
+    for line in (unread_line(language, HOW_TO_TAKE, "frequency"), unread_line(language, CHECK_ONLY, "duration"), unread_line(language, NOTE, "notes"),
+                 unread_line(language, NOTE, "doctor_notes"), f"{LABELS[language]['follow_up_date']}: {NO_DATE[language]}"):
         assert page["results"].count(line) == 1, line
-    for line in (unread_line_in_both(HOW_TO_TAKE, "frequency"), unread_line_in_both(CHECK_ONLY, "duration", "notes"),
-                 unread_line_in_both(LENGTH_OR_NOTES, "doctor_notes"), f"{BOTH['follow_up_date']}: {NO_DATE['en-IN']} {NO_DATE['hi-IN']}"):
+    for line in (unread_line_in_both(HOW_TO_TAKE, "frequency"), unread_line_in_both(CHECK_ONLY, "duration"), unread_line_in_both(NOTE, "notes"),
+                 unread_line_in_both(NOTE, "doctor_notes"), f"{BOTH['follow_up_date']}: {NO_DATE['en-IN']} {NO_DATE['hi-IN']}"):
         assert page["confirm"].count(line) == 1, line
     assert "squiggle" not in " ".join(page["confirm"] + page["results"])  # a guess at an unreadable word isn't the doctor's word
     assert any(LABELS[language]["day_pattern"] in line and "1-0-0" in line for line in page["results"])
@@ -667,17 +672,19 @@ LANTUS = ("Inj Lantus", "10 units", "HS", "", "", "")
 @pytest.mark.parametrize("language", ["en-IN", "hi-IN"])
 @pytest.mark.parametrize("medicine, whole, advice", [
     (as_read(LANTUS), {"follow_up_date": text_field("", "unreadable")}, NO_DATE),
-    ({**as_read(LANTUS), "notes": text_field("", "unreadable")}, {}, LENGTH_OR_NOTES),
-    ({**as_read(("Tab Levetiracetam", "500 mg", "BD", "", "", "")), "duration": text_field("", "unreadable")}, {}, LENGTH_OR_NOTES),
-    ({**as_read(PRESCRIPTIONS[0]), "duration": text_field("", "unsure")}, {}, LENGTH_OR_NOTES),
+    ({**as_read(LANTUS), "notes": text_field("", "unreadable")}, {}, NOTE),
+    ({**as_read(("Tab Methotrexate", "7.5 mg", "OD", "", "", "")), "notes": text_field("", "unreadable")}, {}, NOTE),
+    (as_read(("Tab Methotrexate", "7.5 mg", "OD", "", "", "")), {"doctor_notes": text_field("", "unreadable")}, NOTE),
+    ({**as_read(("Tab Levetiracetam", "500 mg", "BD", "", "", "")), "duration": text_field("", "unreadable")}, {}, LENGTH),
+    ({**as_read(PRESCRIPTIONS[0]), "duration": text_field("", "unsure")}, {}, LENGTH),
     ({**as_read(PRESCRIPTIONS[1]), "frequency": text_field("", "unreadable"), "day_pattern": text_field("1-0-0")}, {}, HOW_TO_TAKE),
-], ids=["insulin-appointment", "insulin-notes", "epilepsy-length", "antibiotic-length", "methotrexate-how-often"])
+], ids=["insulin-appointment", "insulin-notes", "methotrexate-notes", "methotrexate-overall-notes", "epilepsy-length", "antibiotic-length", "methotrexate-how-often"])
 def test_an_unread_detail_never_tells_anyone_to_wait_or_carry_on(shown, language, medicine, whole, advice):
     page = shown(medicine, language=language, **whole)
     for lines in (page["confirm"], page["results"], page["spoken"]):
         text = " ".join(lines)
         assert advice[language] in text
-        for other in (HOW_TO_TAKE, LENGTH_OR_NOTES, NO_DATE):
+        for other in (HOW_TO_TAKE, LENGTH, NOTE, NO_DATE):
             assert other is advice or other[language] not in text
         for phrase in WAIT_OR_CARRY_ON:
             assert phrase not in text
@@ -694,7 +701,7 @@ def test_text_nobody_can_see_is_never_a_blank_field(client, details, monkeypatch
     text = " ".join(page["confirm"] + page["results"] + page["spoken"])
     assert not set(hidden.replace(" ", "")) & set(text)
     assert not any(line.startswith(("Dose", "Your doctor's notes")) for line in page["results"])
-    assert unread_line("en-IN", LENGTH_OR_NOTES, "notes") in page["results"]
+    assert unread_line("en-IN", NOTE, "notes") in page["results"]
     assert "A medicine we could not read" in page["confirm"]
 
 
