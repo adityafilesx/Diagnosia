@@ -66,7 +66,7 @@ backend/    One FastAPI app: accounts and one folder per tool.
   synthetic/        Made-up test data: seed_accounts.py (logins), diagnofast_data.py and diagnofast_eval.py (labelled
                     interviews and a scorer), diagnofast_links.py (waiting interview links for manual testing)
   config.py         Settings from environment / .env
-  prescription/     analyzer.py, shorthand.py, medicines.py, routes.py
+  prescription/     analyzer.py, shorthand.py, intervals.py, medicines.py, routes.py
   diagnofast/       agent.py, red_flags.py, abha.py, recordings.py, routes.py, forms/*.json,
                     guidance.py + graph/ (question graph seed, prompt examples), graph_sync.py (Neo4j copy)
   records/          The shared patient record, access gate, audit, encrypted documents
@@ -124,6 +124,9 @@ Handwriting reading is the risky part, so **nothing is explained until the patie
 2. `shorthand.py` decodes OD, BD, TDS, HS, SOS, BBF, `1-0-1`, `x x 1` and so on with plain rules,
    not AI. It returns nothing rather than guessing. A fixed schedule is withheld when the marks
    disagree with the written frequency, and SOS/PRN medicines never get a fixed time.
+   `intervals.py` works out which **days** a medicine is for (weekly, alternate days, named days). Such a
+   medicine always gets a reminder of its own on those days, never a daily one, and wording about days
+   that isn't understood means no reminder. An AI sentence that gives the wrong days is replaced.
 3. `medicines.py` checks each name against a list of about 250,000 Indian medicines (rapidfuzz).
    Found, close ("Did you mean ...?") or not found. It only flags names. It **never changes** what
    was read. A "clear" name that isn't in the list is downgraded to "unsure". With no list installed

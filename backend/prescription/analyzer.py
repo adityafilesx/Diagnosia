@@ -16,14 +16,13 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel
 
 from backend import llm, settings_store
-from backend.prescription import crosscheck
+from backend.prescription import crosscheck, intervals
 from backend.prescription.compare import compare
 from backend.prescription.medicines import check_name
 from backend.prescription.shorthand import (
     SLOTS,
     daily_slots,
     day_marks,
-    decode,
     doses_a_day,
     food_timing,
     is_as_needed,
@@ -66,6 +65,8 @@ Rules that always apply:
 - Explain only the medicines listed. Never add a medicine.
 - Never change a dose, timing or duration, and never suggest a substitute or a brand.
 - Don't say to stop or start any medicine.
+- If a medicine isn't for every day, such as once a week or alternate days, say which days first,
+  and never describe it as daily.
 - Say what a medicine is usually for. Use its listed ingredients if they're given. If you aren't
   sure what it's for, leave purpose empty.
 - Write everything in the requested language, using simple words a person who didn't finish
@@ -148,12 +149,6 @@ def prepare_photo(image: Image.Image) -> Tuple[str, str]:
     return base64.standard_b64encode(buffer.getvalue()).decode(), "image/jpeg"
 
 
-def directions(frequency: str, day_pattern: str, duration: str) -> Optional[str]:
-    """Plain words for how to take a medicine, or None if nothing could be decoded."""
-    parts = [decode(day_pattern), decode(f"{frequency} x {duration}" if duration else frequency)]
-    return ". ".join(filter(None, parts)) or None
-
-
 def _read_group(images: List[Image.Image], total: int, second: bool = False) -> dict:
     content = []
     for image in images:
@@ -193,9 +188,7 @@ def read_prescription(images: List[Image.Image]) -> dict:
         except (llm.AIUnavailable, llm.AIDeclined):
             result["read_twice"] = False  # one reading only, exactly as when the setting is off
     for medicine in result["medicines"]:
-        medicine["plain"] = directions(
-            medicine["frequency"]["value"], medicine["day_pattern"]["value"], medicine["duration"]["value"]
-        )
+        medicine["plain"] = crosscheck.decoded(ConfirmedMedicine.model_validate(_fields(medicine)))
         name = medicine["name"]
         medicine["match"] = check_name(name["value"]) if name["value"].strip() else {"status": "unchecked"}
         # A clear reading of a name that isn't a known medicine may still be a misreading.
@@ -307,9 +300,19 @@ def _end(dtstart: str) -> str:
     return (datetime.strptime(dtstart, "%Y%m%dT%H%M%S") + timedelta(minutes=15)).strftime("%Y%m%dT%H%M%S")
 
 
-def _recur(days: Optional[int]) -> str:
-    """Daily for the written number of days, or daily with no end when no length was written."""
-    return f"FREQ=DAILY;COUNT={days}" if days else "FREQ=DAILY"
+def _recur(rule: Optional[intervals.DayRule], count: Optional[int]) -> str:
+    """How often a reminder repeats, with no end when no course length was written."""
+    repeats = rule.rrule() if rule else "FREQ=DAILY"
+    return f"{repeats};COUNT={count}" if count else repeats
+
+
+def _repeat_text(rule: intervals.DayRule, first: date) -> str:
+    """Which days, for the page. A weekly medicine with no day written says where its day came from."""
+    if rule.weekdays:
+        return rule.label()
+    if rule.every == 7:
+        return f"{rule.label()}. The day isn't written, so this uses your start date, a {intervals.NAMES['en-IN'][first.weekday()]}. Ask your doctor which day"
+    return f"{rule.label()}, counted from your start date"
 
 
 def _ics(slots: List[dict]) -> str:
@@ -334,7 +337,7 @@ def _ics(slots: List[dict]) -> str:
             f"DTSTAMP:{now_stamp}\r\n"
             f"DTSTART:{item['dtstart']}\r\n"
             f"DTEND:{_end(item['dtstart'])}\r\n"
-            f"RRULE:{_recur(item['duration_days'])}\r\n"
+            f"RRULE:{item['rrule']}\r\n"
             f"SUMMARY:{clean_summary}\r\n"
             f"DESCRIPTION:{clean_desc}\r\n"
             "BEGIN:VALARM\r\n"
@@ -371,8 +374,12 @@ def resolve_slots(medicine: ConfirmedMedicine, ai_plan: Optional[dict] = None) -
     Marks written on the prescription win. If they disagree with the written frequency, one was
     misread, so nothing is scheduled. With no marks, the usual times for BD, TDS and the like are
     used and marked `assumed`. After that comes the AI plan, which has already been checked.
-    Anything else is left for the doctor or pharmacist, never guessed.
+    Anything else is left for the doctor or pharmacist, never guessed. So is a medicine that isn't for
+    every day when the days can't be worked out.
     """
+    rule = intervals.for_medicine(medicine)
+    if rule and rule.unclear:
+        return {"slots": {}, "source": "none", "assumed": False, "reason": rule.unclear}
     texts = (medicine.day_pattern.value, medicine.frequency.value, medicine.notes.value)
     marks = next((text for text in texts if day_marks(text)), None)
     if marks:
@@ -386,6 +393,8 @@ def resolve_slots(medicine: ConfirmedMedicine, ai_plan: Optional[dict] = None) -
     if ai_plan and ai_plan.get("slots"):
         return {"slots": {slot: "" for slot in ai_plan["slots"]}, "source": "ai", "assumed": True, "reason": ""}
     reason = (ai_plan or {}).get("reason") or "The prescription doesn't say which times of day."
+    if rule and not (ai_plan or {}).get("reason"):
+        reason = f"{rule.label()}. {reason}"
     return {"slots": {}, "source": "none", "assumed": False, "reason": reason}
 
 
@@ -400,6 +409,7 @@ def plan_unresolved(medicines: List[ConfirmedMedicine], doctor_notes: str = "") 
         index: medicine
         for index, medicine in enumerate(medicines)
         if not _is_as_needed(medicine)
+        and not (intervals.for_medicine(medicine) or intervals.DayRule()).unclear  # no time of day would help
         and not next((text for text in (medicine.day_pattern.value, medicine.frequency.value, medicine.notes.value) if day_marks(text)), None)
         and not typical_slots(medicine.frequency.value, medicine.day_pattern.value, medicine.notes.value)
     }
@@ -473,7 +483,7 @@ def build_schedule(
     custom_times: Optional[Dict[str, str]] = None,
     plan: Optional[Dict[str, dict]] = None,
 ) -> dict:
-    """The one daily schedule: what to take at each time of day, and the same thing as a calendar file.
+    """The one schedule: what to take at each time of day, and the same thing as a calendar file.
 
     The page draws its table from this, and the .ics is built from the same stretches, so the two
     can't disagree.
@@ -500,6 +510,7 @@ def build_schedule(
                 purposes[med_guide["name"].lower().strip()] = med_guide.get("purpose", "")
 
     slot_medicines: Dict[str, List[dict]] = {"morning": [], "afternoon": [], "night": []}
+    rules: Dict[str, List[Optional[intervals.DayRule]]] = {slot: [] for slot in SLOTS}  # beside slot_medicines
     unscheduled: List[dict] = []
 
     for index, medicine in enumerate(medicines):
@@ -509,8 +520,13 @@ def build_schedule(
         if not resolved["slots"]:
             unscheduled.append({"name": medicine.name.value, "dose": medicine.dose.value, "reason": resolved["reason"]})
             continue
-        written_days = parse_duration_days(medicine.duration.value)
+        rule = intervals.for_medicine(medicine)
+        written_days = parse_duration_days(intervals.course_text(medicine.duration.value) if rule else medicine.duration.value)
+        if rule and written_days and not rule.count(start, written_days):
+            unscheduled.append({"name": medicine.name.value, "dose": medicine.dose.value, "reason": "The course ends before the day this should be taken."})
+            continue
         for slot, amount in resolved["slots"].items():
+            rules[slot].append(rule)
             slot_medicines[slot].append(
                 {
                     "name": medicine.name.value,
@@ -536,27 +552,40 @@ def build_schedule(
             continue
         hour, minute = map(int, times[slot].split(":"))
         segments = []
-        for first_day, last_day, group in _segments(meds):
-            first_date = start + timedelta(days=first_day - 1)
+        daily = [item for item, rule in zip(meds, rules[slot]) if rule is None]
+        # A medicine that isn't for every day always gets a reminder of its own, so it can never be
+        # taken on a daily one.
+        stretches = [(*stretch, None) for stretch in _segments(daily)]
+        stretches += [(1, item["duration_days"], [item], rule) for item, rule in zip(meds, rules[slot]) if rule]
+        for first_day, last_day, group, rule in stretches:
+            first_date = rule.first(start) if rule else start + timedelta(days=first_day - 1)
             start_dt = datetime(first_date.year, first_date.month, first_date.day, hour, minute)
             dtstart_str = start_dt.strftime("%Y%m%dT%H%M%S")
             title = f"{titles[slot]} - Curai"
-            if len(meds) and len({m["duration_days"] for m in meds}) > 1:
+            if rule:
+                title += f" ({rule.label(language)})"
+            elif len({m["duration_days"] for m in daily}) > 1:
                 if last_day is None:
                     title += f" (from day {first_day})" if language != "hi-IN" else f" (दिन {first_day} से)"
                 else:
                     title += f" (days {first_day}-{last_day})" if language != "hi-IN" else f" (दिन {first_day}-{last_day})"
             lines = "\n".join(_line(item, language) for item in group)
+            if rule:
+                lines = f"❗ {rule.label(language)}\n{lines}"
             if language == "hi-IN":
                 details = "💊 डॉक्टर द्वारा लिखी गई दवाइयाँ:\n" + lines + "\n\n⚠️ निर्देश:\nडॉक्टर के निर्देशानुसार लें। किसी भी असुविधा पर डॉक्टर या फार्मासिस्ट से संपर्क करें।"
             else:
                 details = "💊 Prescribed Medicines:\n" + lines + "\n\n⚠️ Instructions:\nTake as directed by your doctor. Consult your doctor or pharmacist if unsure."
             duration_days = last_day - first_day + 1 if last_day is not None else None
+            count = rule.count(start, duration_days) if rule and duration_days else duration_days
             segment = {
                 "title": title,
                 "first_day": first_day,
                 "last_day": last_day,
                 "duration_days": duration_days,
+                "count": count,
+                "repeat": _repeat_text(rule, first_date) if rule else "",
+                "rrule": _recur(rule, count),
                 "no_end_date": last_day is None,
                 "medicines": group,
                 "description": details,
@@ -568,7 +597,7 @@ def build_schedule(
             "slot": slot,
             "title": segments[0]["title"] if len(segments) == 1 else f"{titles[slot]} - Curai",
             "time": times[slot],
-            "duration_days": segments[-1]["last_day"],
+            "duration_days": None if any(s["no_end_date"] for s in segments) else max(s["last_day"] for s in segments),
             "medicines": meds,
             "segments": segments,
         }
@@ -614,9 +643,7 @@ def explain_prescription(medicines: List[ConfirmedMedicine], language: Language,
                 "name": medicine.name.value,
                 "dose": medicine.dose.value,
                 "frequency": medicine.frequency.value,
-                "directions": directions(
-                    medicine.frequency.value, medicine.day_pattern.value, medicine.duration.value
-                ),
+                "directions": crosscheck.decoded(medicine),
                 "ingredients": medicine.contains,
                 "duration": medicine.duration.value,
                 "notes": medicine.notes.value,

@@ -2,12 +2,14 @@
 
 The explanation is written by a model, and a model can say "three times a day" for a medicine
 written as twice. Every number in its sentence must be one the prescription gives: an amount, a
-dose, how many times a day, or how long. A sentence with any other number is not shown. The patient
+dose, how many times a day, or how long. It must also give the right days: a weekly medicine is never
+called daily. A sentence that fails either check is not shown. The patient
 gets the prescription's own words instead. This only ever rejects: it never rewrites the sentence.
 """
 import re
 from typing import List, Optional, Set
 
+from backend.prescription import intervals
 from backend.prescription.shorthand import _day_amounts, decode, parse_duration_days
 
 DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
@@ -47,10 +49,11 @@ def written(medicine) -> str:
 
 
 def decoded(medicine) -> Optional[str]:
-    """The rule-decoded directions in plain English, or None if the rules decode nothing."""
+    """The rule-decoded directions in plain English, days first, or None if the rules decode nothing."""
     duration = medicine.duration.value
     frequency = f"{medicine.frequency.value} x {duration}" if duration else medicine.frequency.value
-    return ". ".join(filter(None, (decode(medicine.day_pattern.value), decode(frequency)))) or None
+    plain = ". ".join(filter(None, (decode(medicine.day_pattern.value), decode(frequency)))) or None
+    return intervals.with_days(plain, intervals.for_medicine(medicine))
 
 
 def allowed(medicine) -> Set[float]:
@@ -73,8 +76,10 @@ def allowed(medicine) -> Set[float]:
 
 
 def agrees(sentence: str, medicine) -> bool:
-    """True when the sentence states no number the prescription doesn't give. Zero never counts."""
-    return (numbers(sentence) - {0.0}) <= allowed(medicine)
+    """True when the sentence states no number the prescription doesn't give (zero never counts), and
+    gives the same days. "One tablet every morning" has the right number and is still wrong, and
+    dangerous, for a weekly medicine."""
+    return (numbers(sentence) - {0.0}) <= allowed(medicine) and intervals.sentence_agrees(sentence, intervals.for_medicine(medicine))
 
 
 FALLBACK = {

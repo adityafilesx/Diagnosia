@@ -179,11 +179,13 @@ function scheduleView(schedule, language, request) {
 
     const rows = Object.keys(SLOT_LABELS).filter((slot) => slots[slot]).flatMap((slot) => slots[slot].segments.map((part) => h('tr', {},
         h('th', { scope: 'row' }, SLOT_LABELS[slot], h('div', { class: 'muted' }, slots[slot].time)),
-        h('td', {}, h('ul', { class: 'plain' }, part.medicines.map(medicineLine))),
-        h('td', {}, courseWords(part)))));
+        // A medicine that isn't for every day says so above its name, where it can't be missed.
+        h('td', {}, part.repeat ? h('p', {}, h('mark', {}, part.repeat)) : '',
+            h('ul', { class: 'plain' }, part.medicines.map(medicineLine))),
+        h('td', {}, courseWords(part), part.repeat && part.count ? h('div', { class: 'muted' }, `${plural(part.count, 'time')} in all`) : ''))));
 
     sheet.append(
-        h('h2', {}, 'Daily schedule'),
+        h('h2', {}, 'Your schedule'),
         rows.length ? h('div', { class: 'table-scroll' }, h('table', { class: 'schedule-table' },
             h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'When'), h('th', { scope: 'col' }, 'Medicines'), h('th', { scope: 'col' }, 'For how long'))),
             h('tbody', {}, rows))) : '',
@@ -218,7 +220,7 @@ function resultsView(data, language, reading, confirmed) {
                 (medicine.decoded || medicine.as_written) && h('p', { class: 'muted', lang: 'en' },
                     medicine.as_written ? `As written: ${medicine.as_written}. ` : '',
                     medicine.decoded ? `That means: ${medicine.decoded}.` : ''),
-                medicine.directions_rejected && h('p', { lang: 'en' }, h('mark', {}, "We left out the AI's wording for this one because its numbers didn't match your prescription.")),
+                medicine.directions_rejected && h('p', { lang: 'en' }, h('mark', {}, "We left out the AI's wording for this one because it didn't match your prescription.")),
                 listenButton(`${medicine.name}. ${medicine.purpose} ${medicine.how_to_take}`, language)))),
         scheduleView(data.schedule, language, request),
         reading.follow_up_date.value && listCard('Next appointment', [reading.follow_up_date.value]),

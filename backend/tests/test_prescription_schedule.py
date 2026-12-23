@@ -51,7 +51,7 @@ def test_one_function_builds_the_schedule():
     schedule = analyzer.build_schedule([timed("T. Cefix 200", day_pattern="1-0-1", duration="x 5 days")], "en-IN", start_date="2026-11-01")
     slot = schedule["slots"]["morning"]
     assert set(slot) == {"slot", "title", "time", "duration_days", "medicines", "segments"}
-    assert set(slot["segments"][0]) == {"title", "first_day", "last_day", "duration_days", "no_end_date", "medicines", "description", "dtstart"}
+    assert set(slot["segments"][0]) == {"title", "first_day", "last_day", "duration_days", "count", "repeat", "rrule", "no_end_date", "medicines", "description", "dtstart"}
     assert slot["segments"][0]["dtstart"] == "20261101T080000"
 
 
@@ -79,5 +79,5 @@ def test_no_diet_or_lifestyle_text_is_produced():
 def test_the_page_draws_one_schedule_and_links_to_no_calendar_site():
     source = (WEB_DIR / "js" / "care" / "prescription.js").read_text(encoding="utf-8")
     assert "data.reminders" not in source and "google" not in source.lower()
-    assert source.count("'Daily schedule'") == 1
+    assert source.count("'Your schedule'") == 1
     assert "schedule.ics" in source
