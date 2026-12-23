@@ -123,9 +123,10 @@ Handwriting reading is the risky part, so **nothing is explained until the patie
 2. `shorthand.py` decodes OD, BD, TDS, HS, SOS, BBF, `1-0-1`, `x x 1` and so on with plain rules,
    not AI. It returns nothing rather than guessing. A fixed schedule is withheld when the marks
    disagree with the written frequency, and SOS/PRN medicines never get a fixed time.
-   `intervals.py` works out which **days** a medicine is for (weekly, alternate days, named days). Such a
-   medicine always gets a reminder of its own on those days, never a daily one, and wording about days
-   that isn't understood means no reminder. An AI sentence that gives the wrong days is replaced.
+   `intervals.py` works out which **days** a medicine is for (weekly, alternate days, named days). A medicine
+   whose wording it recognises gets a reminder on those days, never a daily one. **Wording it doesn't recognise
+   still becomes a daily reminder** (misspellings, unusual phrases, the doctor's overall notes), so this isn't
+   finished: see "Known gaps". Most AI sentences that give the wrong days are replaced, but not all.
 3. `medicines.py` checks each name against a list of about 250,000 Indian medicines (rapidfuzz).
    Found, close ("Did you mean ...?") or not found. It only flags names. It **never changes** what
    was read. A "clear" name that isn't in the list is downgraded to "unsure". With no list installed
@@ -431,8 +432,13 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
 
 ## Known gaps and open work
 
-- **A weekly medicine written only "OD"** (methotrexate, for example) still gets a daily reminder. The code
-  can't know it is normally weekly until a doctor approves a list of such medicines.
+- **Non-daily medicines can still get a daily reminder.** An independent check (23 December 2026) gave 474
+  non-daily phrasings; 198 became daily, such as "wekly", "every 7-10 days", "सात दिन में एक बार" and "once a week"
+  written only in the doctor's overall notes. So does methotrexate written only "OD": that needs a doctor-approved
+  list of medicines that are normally weekly. A few daily phrasings go the other way ("OD including Sundays" becomes
+  Sundays only). A stricter version is on `fix/WI-A3-daily-only-when-understood`, but it failed its patient-safety
+  review: it can hide the reminder for an important daily medicine such as insulin. Don't use the reminders with
+  real patients until this is settled.
 - **A plain "Yes" with the AI down.** If the form's own urgent question (chest pain, breathlessness,
   fainting) is answered "Yes" or "हाँ", the interview carries on. `red_flags.screen` sees the answer, not
   the question. "I have chest pain" does stop it (I-70, WI-206).
