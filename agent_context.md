@@ -58,7 +58,7 @@ backend/    One FastAPI app: accounts and one folder per tool.
   settings_store.py Models, tool switches and defaults, set in the app
   operator_cli.py   Command-line setup, keys, backups, first administrator
   llm.py            Groq and Gemini calls, with fallback. ask(system, content, schema, tool)
-  speech.py         Groq transcription/WAV speech; Edge neural question playback
+  speech.py         Groq transcription/WAV speech; Edge neural question playback; optional Sarvam
   images.py         Upload checks (JPG/PNG, size)
   ratelimit.py      Limits on the public and costly routes, counted in SQLite
   addons.py         Whether each hackathon add-on may run (switch, key, sign-off, made-up patients only)
@@ -80,9 +80,9 @@ datasets/, backend/storage/   Not in git (see below).
 ```
 
 Pages: `index.html` (the public site, one catalogue of all 6 tools), `care.html` (the workspace,
-where every tool runs), `*_hiw.html` info pages, the patient-facing `intake.html` (no account),
-`login.html`. `diagnofast.html`, `prescription_analyzer.html` and `dashboard.html` only redirect
-into the workspace.
+where every tool runs), `*_hiw.html` info pages, the patient-facing `intake.html` and `slot.html`
+(find an OPD booking from its QR code), neither needing an account, `privacy.html` and `login.html`.
+`diagnofast.html`, `prescription_analyzer.html` and `dashboard.html` only redirect into the workspace.
 
 The tool list has one source: `web/js/care/catalogue.js`, in the order of a visit. The rail and Home
 read it. `index.html` repeats it by hand, and `test_site.py` checks that both agree.
@@ -117,10 +117,9 @@ for it. Never put a key in code, a test, a doc, a commit or a chat message.
 
 ### Prescription Analyzer (`backend/prescription/`)
 Handwriting reading is the risky part, so **nothing is explained until the patient confirms it**.
-1. `/api/prescription/read` takes up to 4 photos of one prescription (front and back). Groq's
-   vision model
-   returns a fixed structure, marking each field `clear`, `unsure` or `unreadable`. It's told never
-   to guess.
+1. `/api/prescription/read` takes up to 4 photos of one prescription (front and back). A vision
+   model (Gemini first, then Groq) returns a fixed structure, marking each field `clear`, `unsure` or
+   `unreadable`. It's told never to guess.
 2. `shorthand.py` decodes OD, BD, TDS, HS, SOS, BBF, `1-0-1`, `x x 1` and so on with plain rules,
    not AI. It returns nothing rather than guessing. A fixed schedule is withheld when the marks
    disagree with the written frequency, and SOS/PRN medicines never get a fixed time.
@@ -214,7 +213,8 @@ The photo isn't stored. A consent box says it goes to outside AI services, and e
 - A link can belong to a patient record. Its report then appears in that patient's chart for the
   care team, through the normal access gate and audit log. Recordings are encrypted with the
   document key ring (`recordings.py`). Without a key ring, no recording is kept.
-- `abha.py` has one interface with a simulated version. The records stay flagged `is_demo_data`, but the screens no longer say so (see Rules).
+- `abha.py` has one interface with a simulated version. The records stay flagged
+  `is_demo_data`, and the workspace marks them "From ABHA (simulated)". The compact A4 printout doesn't yet.
   Real ABHA access needs ABDM sandbox approval, an exit review and a security audit.
 - Doctors see a queue (urgent patients first) and a printable requisition: local intake barcode,
   demographics, reported ROS, provenance-labeled history, investigation suggestions for physician
@@ -234,7 +234,7 @@ The photo isn't stored. A consent box says it goes to outside AI services, and e
   tells a patient something is or isn't serious.
 - Unreadable or unconfirmed medicines are never explained.
 - Doctors stay in charge. Every clinical tool assists and never decides.
-- The owner removed the "DEMO DATA" and pilot labels from the screens for the demo. ABHA is still simulated and no tool is clinically validated, so bring them back before any real use, and say so when presenting.
+- The owner removed the page-wide "DEMO DATA" and pilot labels for the demo; only judge mode shows a demo note. ABHA is still simulated and no tool is clinically validated, so bring them back before any real use, and say so when presenting.
 
 **Privacy**
 - Use **made-up patients** only. No real patient data until privacy and security are reviewed.
@@ -277,9 +277,10 @@ The photo isn't stored. A consent box says it goes to outside AI services, and e
   new tests in `backend/tests/` and run the whole suite before opening a pull request.
 - The frontend is plain HTML, CSS and JavaScript. No framework and no build step. A new tool is a
   module in `web/js/care/`, one entry in `catalogue.js`, and the renderer in `app.js`. Its text goes
-  through `h()`, and its colours come from the tokens in `care.css`. Only `intake.html` still uses
-  `tools.css`. The public pages use the Webflow template in `index.css`.
-- Only the microphone browser check is in the repo (`backend/tests/browser/`). After a UI change,
+  through `h()`, and its colours come from the tokens in `care.css`. Only `intake.html` and
+  `slot.html` still use `tools.css`. The public pages use the Webflow template in `index.css`.
+- The browser checks in the repo (`backend/tests/browser/`) cover the microphone, CareFlow and the
+  DiagnoFast report. You run them by hand; CI doesn't. After a UI change,
   test it in a real browser at desktop, tablet and phone widths.
 - Don't add dependencies without a reason. `backend/requirements.txt` is the app. `backend/requirements.lock`
   pins every package for Linux and Windows and is what CI installs; after changing requirements, regenerate it with
@@ -406,7 +407,8 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
   change. Still saying Diagnosia: `BUILD.pdf` and parts of the decks in `pitch/`, which are binary,
   and the GitHub repository name.
 - **Open work, in order:**
-  1. **Meko memory per patient** (built on the old `main`, not yet on `iiitd`). Each finished pack record
+  1. **Meko memory per patient** (built on the old `main`). **The code is on no branch of this
+     repository**, only this description, so get it from whoever built it first. Each finished pack record
      is also saved to the patient's datapack memory with `{"pack_item": id, "source_type": kind}`
      metadata; a question searches memory first, then the knowledge base, and re-reads every named
      record from SQLite; DiagnoFast's confirmed answers go in with the patient's name removed; briefs and
@@ -416,16 +418,27 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
      by `iiitd`. Both branches changed the same files (`meko.py`, `patient_pack/*`, `settings_store.py`,
      `migrations.py`, `pack.js`, their tests), so merge by hand. This reverses the "clinical text never
      goes in Meko memory" rule below, for made-up patients only, at the Meko judges' request.
-  2. **Line endings.** `test_diagnofast_data.py::test_the_frozen_files_match_their_recorded_hashes` fails
-     on a Windows checkout with `core.autocrlf=true`, because the frozen `.jsonl` and `.md` files under
-     `backend/tests/ai_eval/diagnofast/` get CRLF endings. Add a `.gitattributes` rule (`eol=lf` for that
-     folder) rather than changing the hashes.
+  2. **Line endings**, fixed by `.gitattributes`: the frozen files under `backend/tests/ai_eval/diagnofast/`
+     must keep LF endings on Windows, or `test_the_frozen_files_match_their_recorded_hashes` fails. Never
+     change the hashes instead.
   3. `docs/integrations/PATIENT_PACKS.md` must be updated with the memory port.
-- **Test run time.** The full suite is about 2,000 tests. One Windows run took 2.5 hours; run single files
-  while working and the full suite before a pull request.
+- **Test run time.** The full suite is about 2,200 tests: about 75 seconds on a Mac with 8 or more cores,
+  split into four parallel runs. One earlier Windows run took 2.5 hours. Run single files while
+  working and the full suite before a pull request.
 
 ## Known gaps and open work
 
+- **A weekly medicine written only "OD"** (methotrexate, for example) still gets a daily reminder. The code
+  can't know it is normally weekly until a doctor approves a list of such medicines.
+- **A plain "Yes" with the AI down.** If the form's own urgent question (chest pain, breathlessness,
+  fainting) is answered "Yes" or "हाँ", the interview carries on. `red_flags.screen` sees the answer, not
+  the question. "I have chest pain" does stop it.
+- **No time zone is set.** "Today" is the server's date (`date.today()`, SQLite `localtime`), so on a UTC
+  server the OPD day is one behind from 00:00 to 05:30 IST.
+- **Older `diagnosia.db` databases aren't picked up.** Installs from `iiitd` or judge mode used that name and
+  `DIAGNOSIA_*` settings. After the rename the app starts with an empty `curai.db` and no error. Point
+  `CURAI_DB` at the old file, or rename it, and rename the settings, above all `CURAI_DOCUMENT_KEY_FILE`:
+  without the old key ring, encrypted documents can't be opened.
 - **SQLite contention.** One writer at a time. A request that has written anything (an audit row
   counts) holds the lock until it commits, so routes call `db.release(db)` before a slow outside call
   (AI, speech, Meko). A lock not had within `CURAI_DB_BUSY_SECONDS` is a plain 503.
