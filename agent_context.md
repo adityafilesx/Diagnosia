@@ -395,7 +395,7 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
   table is a numbered step in `backend/migrations.py`, which runs once at start-up. Never ask anyone
   to delete a database.
 
-## Where things stand (22 November 2026)
+## Where things stand (last checked 23 December 2026)
 
 - **`iiitd` is the working branch** for the IIITD hackathon. It sits on top of `main` (the Curai rename
   and about 40 hardening changes, then the add-ons above). The owner may make it GitHub's default branch;
@@ -432,7 +432,7 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
   can't know it is normally weekly until a doctor approves a list of such medicines.
 - **A plain "Yes" with the AI down.** If the form's own urgent question (chest pain, breathlessness,
   fainting) is answered "Yes" or "हाँ", the interview carries on. `red_flags.screen` sees the answer, not
-  the question. "I have chest pain" does stop it.
+  the question. "I have chest pain" does stop it (I-70, WI-206).
 - **No time zone is set.** "Today" is the server's date (`date.today()`, SQLite `localtime`), so on a UTC
   server the OPD day is one behind from 00:00 to 05:30 IST.
 - **Older `diagnosia.db` databases aren't picked up.** Installs from `iiitd` or judge mode used that name and
@@ -440,8 +440,10 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
   `CURAI_DB` at the old file, or rename it, and rename the settings, above all `CURAI_DOCUMENT_KEY_FILE`:
   without the old key ring, encrypted documents can't be opened.
 - **SQLite contention.** One writer at a time. A request that has written anything (an audit row
-  counts) holds the lock until it commits, so routes call `db.release(db)` before a slow outside call
-  (AI, speech, Meko). A lock not had within `CURAI_DB_BUSY_SECONDS` is a plain 503.
+  counts) holds the lock until it commits, so routes should call `db.release(db)` before a slow outside
+  call (AI, speech, Meko). **Not yet done** in DiagnoFast's `start_interview` and `answer`: they make the
+  voice after writing and before committing, so with a slow voice service another save can get a 503.
+  A lock not had within `CURAI_DB_BUSY_SECONDS` is a plain 503.
   `python -m backend.synthetic.load_test` measures it; the PostgreSQL threshold and numbers are in
   `docs/BASELINES.md`. Do the same in any new route that calls the AI after writing.
 - **Hosting.** Netlify can't run this backend. The `Dockerfile` runs it on any container host with
