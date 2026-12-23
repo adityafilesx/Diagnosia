@@ -4,6 +4,7 @@
 server was seen to send. The live check is in backend/tests/live/test_live_patient_pack.py.
 """
 import json
+import re
 from datetime import date, timedelta
 
 import httpx
@@ -309,6 +310,104 @@ def test_text_that_looks_like_contact_details_is_held_for_a_person(server, docto
 ])
 def test_the_phone_scan_catches_a_number_ending_a_sentence_but_not_a_decimal(text, found):
     assert bool(knowledge.FORBIDDEN["phone number"].search(text)) is found
+
+
+# Random record IDs are letters and digits, so about 1 in 300 holds ten digits in a row that look like a mobile number.
+PHONE_SHAPED = "08a90ddd-8164-4f85-a3d6-9833978537e1"
+OTHER_RECORD = "5c208710-0186-483c-b6bd-aaaaaaaaaaaa"
+
+
+def note_with_id(doctor, patient, text, item_id=PHONE_SHAPED):
+    """A signed note waiting to be sent, under a chosen ID instead of a random one."""
+    grant(doctor, patient["id"], "patient_pack")
+    signed_note(doctor, patient, text)
+    db = connect()
+    db.execute("UPDATE pack_items SET id = ? WHERE patient_id = ?", (item_id, patient["id"]))
+    db.commit()
+    db.close()
+
+
+@pytest.mark.parametrize("item_id", [PHONE_SHAPED, "08a90ddd-8164-4f85-ab91-9833978537e1", "08a90ddd-8164-4f85-a3d6-ab9833978537"])
+def test_a_record_whose_own_id_looks_like_a_phone_number_is_sent(server, doctor, patient, item_id):
+    assert knowledge.FORBIDDEN["phone number"].search(item_id)
+    note_with_id(doctor, patient, "\n".join(["Rash after penicillin in 2019. " * 10] * 4), item_id)
+    run_worker(server)
+    assert item_state(patient)[0]["state"] == "ready"
+    db = connect()
+    rendered = render.render(db, item_id, "clinical_note", "note-1")
+    db.close()
+    assert stored_text(server) == rendered and rendered.count(render.tag(item_id)) > 1  # sent whole, tags included
+
+
+@pytest.mark.parametrize("label", list(knowledge.FORBIDDEN))
+def test_no_check_reads_the_records_own_id(server, doctor, patient, monkeypatch, label):
+    """Only the phone check can match an ID today. This keeps it true for each check if its pattern changes."""
+    monkeypatch.setitem(knowledge.FORBIDDEN, label, re.compile(PHONE_SHAPED[-12:]))
+    note_with_id(doctor, patient, "Rash after penicillin in 2019.")
+    run_worker(server)
+    assert item_state(patient)[0]["state"] == "ready"
+
+
+@pytest.mark.parametrize("text, label", [
+    ("Call 9876543210.", "phone number"),
+    ("9876543210", "phone number"),  # on the line under the tag
+    (f"{render.tag(PHONE_SHAPED)}9876543210", "phone number"),
+    (f"9876543210{render.tag(PHONE_SHAPED)}", "phone number"),
+    (f"5{render.tag(PHONE_SHAPED)}9876543210", "phone number"),  # taking the tag out must not make this 11 digits
+    (f"9876543210{render.tag(PHONE_SHAPED)}5", "phone number"),
+    ("[pack-item:9876543210]", "phone number"),
+    ("[pack-item:08a90ddd-8164-4f85-a3d6-9876543210ab]", "phone number"),
+    (render.tag(PHONE_SHAPED).upper(), "phone number"),  # not this record's exact tag
+    (PHONE_SHAPED, "phone number"),  # nor is the ID on its own
+    ("a" * (render.TAG_EVERY + 1) + "\n9876543210", "phone number"),  # just after a repeated tag
+    ("a" * render.TAG_EVERY + "\n9876543210\nNext line", "phone number"),  # just before one
+    ("Write to ravi@example.com", "email address"),
+    ("Key gsk_abcdefghij12", "key or token"),
+    ("mongodb://user:secret@host", "connection string"),
+    ("DOB: 01/05/1970", "date of birth"),
+    ("DOB: \u0966\u0967/05/1970", "date of birth"),  # Devanagari digits
+])
+def test_private_details_are_still_held_beside_or_inside_a_tag(server, doctor, patient, text, label):
+    note_with_id(doctor, patient, text)
+    run_worker(server)
+    item = item_state(patient)[0]
+    assert stored_text(server) == "" and item["state"] == "held" and label in item["last_error"]
+
+
+def test_a_phone_number_inside_another_records_tag_is_held(server, doctor, patient):
+    note_with_id(doctor, patient, render.tag(PHONE_SHAPED), item_id=OTHER_RECORD)
+    run_worker(server)
+    assert stored_text(server) == "" and item_state(patient)[0]["state"] == "held"
+
+
+@pytest.mark.parametrize("text", [
+    f"Platelets 98765{render.tag(PHONE_SHAPED)}43210",
+    "a" * (render.TAG_EVERY - 5) + " 98765\n43210 noted",
+    "a" * render.TAG_EVERY + "98765\n43210 noted",  # a repeated tag falls between the two
+])
+def test_ignoring_the_tag_never_joins_two_numbers_into_one(server, doctor, patient, text):
+    note_with_id(doctor, patient, text)
+    run_worker(server)
+    assert item_state(patient)[0]["state"] == "ready"
+
+
+def test_rebuilding_a_pack_sends_a_wrongly_held_record_and_holds_a_real_number_again(server, doctor, patient):
+    note_with_id(doctor, patient, "Rash after penicillin in 2019.")
+    db = connect()
+    db.execute("UPDATE pack_items SET state = 'held', last_error = 'looks like a phone number'")
+    db.commit()
+    run_worker(server)
+    assert item_state(patient)[0]["state"] == "held"  # nothing looks at a held record by itself
+    sync.rebuild(db, patient["id"])
+    db.commit()
+    run_worker(server)
+    assert item_state(patient)[0]["state"] == "ready"
+    db.execute("UPDATE clinical_note_versions SET content = replace(content, 'in 2019', '9876543210')")
+    sync.rebuild(db, patient["id"])
+    db.commit()
+    db.close()
+    run_worker(server)
+    assert item_state(patient)[0]["state"] == "held"
 
 
 def test_a_corrected_record_replaces_its_old_text(server, doctor, patient):
