@@ -11,6 +11,7 @@ and the patient sees Curai's own sentence for that code.
 """
 import json
 import logging
+import unicodedata
 from typing import List, Literal, Tuple
 
 from pydantic import BaseModel, field_validator
@@ -24,12 +25,12 @@ logger = logging.getLogger("curai")
 MESSAGE = {
     "en-IN": (
         "Curai doesn't set medicine times or reminders for now. Take each medicine only the way your doctor explained. "
-        "If you aren't sure, ask your doctor or pharmacist before the next dose. "
+        "If you aren't sure, ask your doctor or pharmacist today. "
         "Don't stop or change a medicine because of this page."
     ),
     "hi-IN": (
         "Curai अभी दवाइयों का समय या रिमाइंडर तय नहीं करता। हर दवा सिर्फ़ वैसे ही लें जैसे आपके डॉक्टर ने समझाया है। "
-        "कुछ साफ़ न हो तो अगली खुराक से पहले अपने डॉक्टर या फार्मासिस्ट से पूछें। "
+        "कुछ साफ़ न हो तो आज ही अपने डॉक्टर या फार्मासिस्ट से पूछें। "
         "इस पेज की वजह से कोई दवा बंद न करें और न ही बदलें।"
     ),
 }
@@ -50,7 +51,7 @@ PURPOSES = {
     "fungal_infection": _used_for("infections caused by a fungus", "फंगस से होने वाले संक्रमण"),
     "worms_parasites": _used_for("worms and other parasites, including malaria", "पेट के कीड़ों और मलेरिया जैसे परजीवी संक्रमण"),
     "pain_fever": _used_for("pain or fever", "दर्द या बुखार"),
-    "joints_muscles": _used_for("joint and muscle problems, including gout", "जोड़ों और मांसपेशियों की तकलीफ़, जैसे गठिया या यूरिक एसिड"),
+    "joints_muscles": _used_for("joint and muscle problems, such as gout (uric acid)", "जोड़ों और मांसपेशियों की तकलीफ़, जैसे गाउट (यूरिक एसिड),"),
     "immune_swelling": _used_for("calming the immune system or swelling in the body", "शरीर की प्रतिरक्षा प्रणाली या सूजन को शांत करने"),
     "acidity": _used_for("acidity and stomach ulcers", "एसिडिटी और पेट के छालों"),
     "nausea_vomiting": _used_for("nausea, vomiting or dizziness", "जी मिचलाने, उल्टी या चक्कर"),
@@ -111,6 +112,24 @@ READING_KEYS = ("is_prescription", "follow_up_date", "doctor_notes", "names_chec
 MEDICINE_KEYS = (*MEDICINE_FIELDS, "match", "confirmable", "differs", "only_in_one_reading")
 
 
+BLANK_LETTERS = "\u115f\u1160\u2800\u3164\uffa0"  # letters and symbols by category, but drawn as nothing
+
+
+def _seen(text: str) -> str:
+    """The text, or nothing if a person would see nothing (spaces, zero-width characters)."""
+    return text if any(unicodedata.category(c)[0] in "LNPS" and c not in BLANK_LETTERS for c in text or "") else ""
+
+
+def blank_invisible(result: dict) -> None:
+    """Done before anything is decided from the reading, so an invisible name or direction can't be ticked."""
+    for holder in (result, *result["medicines"]):
+        for field in holder.values():
+            if isinstance(field, dict) and "legibility" in field:
+                field["value"] = _seen(field["value"])
+        for key, other in (holder.get("differs") or {}).items():
+            holder["differs"][key] = _seen(other)
+
+
 def reading(result: dict) -> dict:
     """What was read, without the "that means" line worked out from it."""
     return {
@@ -164,7 +183,7 @@ def explanation(medicines: list, codes: List[str], language: str) -> dict:
                 {
                     "name": medicine.name.value,
                     "purpose": PURPOSES[code][language],
-                    "written": {key: getattr(medicine, key).model_dump() for key in MEDICINE_FIELDS},
+                    "written": {key: {**getattr(medicine, key).model_dump(), "value": _seen(getattr(medicine, key).value)} for key in MEDICINE_FIELDS},
                 }
                 for medicine, code in zip(medicines, codes)
             ]

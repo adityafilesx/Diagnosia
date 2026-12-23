@@ -123,7 +123,9 @@ from a list of allowed fields: the prescription's own words, a purpose and one m
 the patient:** it picks one code per medicine from a closed list (`held.PURPOSES`) and the page shows Curai's own
 sentence. A code that is unknown, missing, repeated or for another name is `not_sure`, and so is every code when the
 AI fails, so the doctor's words always show. Never replace this with AI wording and a filter: that was tried and
-leaked. The page names every field we couldn't read, and shows the notes before the tick. The planning AI call isn't
+leaked. The page names every field we couldn't read, and shows the notes before the tick. **No sentence about an unread
+field may tell a patient to wait before a dose, or to carry on a certain way** (think of nightly insulin, and of weekly
+methotrexate with "how often" unreadable). The planning AI call isn't
 made and `/calendar` is a 403. On, the
 answers are what they were, faults included. Don't switch it on by default. Before real use, rebuild the schedule from
 exact phrases a doctor has approved. The message and the purpose sentences are drafts until a doctor and a Hindi speaker approve them. Everything
@@ -133,7 +135,8 @@ below about schedules, days and the AI's "how to take" sentence describes the sw
 Handwriting reading is the risky part, so **nothing is explained until the patient confirms it**.
 1. `/api/prescription/read` takes up to 4 photos of one prescription (front and back). A vision
    model (Gemini first, then Groq) returns a fixed structure, marking each field `clear`, `unsure` or
-   `unreadable`. It's told never to guess.
+   `unreadable`. It's told never to guess. The fourth photo is read separately; `analyzer._merged` keeps both parts'
+   overall notes and appointment dates.
 2. With the switch on, `shorthand.py` decodes OD, BD, TDS, HS, SOS, BBF, `1-0-1`, `x x 1` and so on with plain rules,
    not AI. It returns nothing rather than guessing. A fixed schedule is withheld when the marks
    disagree with the written frequency, and SOS/PRN medicines never get a fixed time.

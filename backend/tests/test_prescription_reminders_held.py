@@ -6,6 +6,8 @@ prescription's own words or one of Curai's own fixed sentences. The AI only ever
 closed list, so nothing it writes can reach the patient. The pages are drawn by Node and read as text.
 """
 import json
+import logging
+import os
 import re
 import shutil
 import subprocess
@@ -18,7 +20,7 @@ from backend import deploy_boot, llm, settings_store
 from backend.config import WEB_DIR, settings
 from backend.db import connect
 from backend.patient_pack import render
-from backend.prescription import analyzer, crosscheck, held
+from backend.prescription import analyzer, crosscheck, held, routes
 from backend.prescription.analyzer import Guidance, ReadPrescription, SchedulePlan
 from backend.tests import test_prescription_confirmed as confirming
 from backend.tests.conftest import linked_patient, verified_organization
@@ -268,17 +270,37 @@ def test_a_reading_made_while_it_was_on_gives_nothing_once_it_is_off(client, det
     assert calendar(client, result["reading_id"], guidance=before["guidance"], plan=before["plan"]).status_code == 403
 
 
+PLANNED = ("Tab Amoxicillin", "500 mg", "as told", "", "5 days", "")  # needs the planning call for its times
+
+
 def test_switched_off_while_the_ai_is_answering_gives_nothing(client, details, monkeypatch):
     signed_in(client, details)
     switch(True)
-    result, ai = read(client, monkeypatch, PRESCRIPTIONS[0])
+    result, ai = read(client, monkeypatch, PLANNED)
 
     def answers_late(system, content, schema, **options):
         switch(False)
         return ai(system, content, schema, **options)
 
     monkeypatch.setattr(llm, "ask", answers_late)
-    assert_only_written_words(explain(client, result["reading_id"], [0]), EXPLAIN_PATHS, PRESCRIPTIONS[:1])
+    assert_only_written_words(explain(client, result["reading_id"], [0]), EXPLAIN_PATHS, [PLANNED])
+    assert SchedulePlan not in ai.asked  # held by then, so the planning call isn't made
+
+
+def test_switched_off_during_the_planning_call_gives_nothing(client, details, monkeypatch):
+    signed_in(client, details)
+    switch(True)
+    result, ai = read(client, monkeypatch, PLANNED)
+
+    def plans_late(system, content, schema, **options):
+        if schema is SchedulePlan:
+            switch(False)
+        return ai(system, content, schema, **options)
+
+    monkeypatch.setattr(llm, "ask", plans_late)
+    answer = explain(client, result["reading_id"], [0])
+    assert SchedulePlan in ai.asked
+    assert_only_written_words(answer, EXPLAIN_PATHS, [PLANNED])
 
 
 # --- rules 3 to 5: what the patient does get -------------------------------------------------------
@@ -353,6 +375,41 @@ def test_with_the_ai_down_the_doctors_words_still_show(client, monkeypatch, erro
     assert purposes(client, monkeypatch, error) == sentence("not_sure") * 3
 
 
+@pytest.mark.parametrize("error", [None, llm.AIUnavailable("Stop taking it"), KeyError("Stop taking it")], ids=["answered", "down", "bug"])
+def test_the_record_says_whether_the_ai_answered(client, details, monkeypatch, caplog, error):
+    signed_in(client, details)
+    result, _ = read(client, monkeypatch, PRESCRIPTIONS[0])
+    recorded = []
+    monkeypatch.setattr(routes.events, "emit_separately", lambda module, event, *args, **options: recorded.append((event, options.get("used_ai"))))
+
+    def ask(system, content, schema, **options):
+        if error:
+            raise error
+        llm._answered_by.set("groq/made-up")
+        return schema.model_validate({"medicines": []})
+
+    monkeypatch.setattr(llm, "ask", ask)
+    with caplog.at_level(logging.DEBUG):
+        explain(client, result["reading_id"], [0])
+    assert recorded == [("prescription.explained", error is None)]
+    db = connect()
+    assert db.execute("SELECT explain_model FROM prescription_confirmations").fetchone()[0] == ("" if error else "groq/made-up")
+    db.close()
+    assert "Stop taking it" not in caplog.text
+
+
+@pytest.mark.parametrize("fails", [True, False])
+def test_an_earlier_models_name_never_stands_in(monkeypatch, fails):
+    def ask(system, content, schema, **options):
+        if fails:
+            raise llm.AIUnavailable("down")
+        return schema.model_validate({"medicines": []})
+
+    monkeypatch.setattr(llm, "ask", ask)
+    llm._answered_by.set("groq/earlier")
+    assert held.purposes([analyzer.ConfirmedMedicine.model_validate(as_read(PRESCRIPTIONS[0]))]) == (["not_sure"], "")
+
+
 def test_with_the_ai_down_the_real_refusals_stay(client, details, monkeypatch):
     signed_in(client, details)
     result, _ = read(client, monkeypatch, PRESCRIPTIONS[0], as_read(PRESCRIPTIONS[1], "unreadable"))
@@ -398,7 +455,8 @@ def test_the_purpose_sentences_are_general_and_say_nothing_about_taking_it():
         assert not re.search(r"\d|\b(you have|your|day|week|month|morning|night|dose|tablet|take|stop|until|when|before|after|long)", words["en-IN"].replace("Ask your pharmacist", "")), code
         assert not re.search(r"\d|आपको|दिन|हफ|सप्ताह|सुबह|रात|शाम|खुराक|गोली|बंद|पहले|बाद |जब |तक ", words["hi-IN"]), code
     assert held.PURPOSES["not_sure"]["en-IN"] == "We aren't sure what this is for. Ask your pharmacist."
-    assert not hasattr(held, "purpose_only")
+    gout = held.PURPOSES["joints_muscles"]  # both languages name the same illness
+    assert "gout (uric acid)" in gout["en-IN"] and "गाउट (यूरिक एसिड)" in gout["hi-IN"] and "गठिया" not in gout["hi-IN"]
 
 
 def test_a_field_that_was_hard_to_read_says_so(client, details, monkeypatch):
@@ -412,10 +470,11 @@ def test_a_field_that_was_hard_to_read_says_so(client, details, monkeypatch):
 
 def test_the_message_says_what_it_must_in_both_languages():
     english, hindi = held.MESSAGE["en-IN"], held.MESSAGE["hi-IN"]
-    for words in ("doesn't set", "times or reminders", "the way your doctor", "ask your doctor or pharmacist before the next dose", "Don't stop or change"):
+    for words in ("doesn't set", "times or reminders", "the way your doctor", "ask your doctor or pharmacist today", "Don't stop or change"):
         assert words in english
-    for words in ("रिमाइंडर", "डॉक्टर", "फार्मासिस्ट", "अगली खुराक से पहले", "बंद न करें"):
+    for words in ("रिमाइंडर", "डॉक्टर", "फार्मासिस्ट", "आज ही", "बंद न करें"):
         assert words in hindi
+    assert "before the next dose" not in english and "अगली खुराक से पहले" not in hindi
 
 
 def test_the_pharmacist_list_and_the_409_stay(client, details, monkeypatch):
@@ -470,10 +529,37 @@ def test_saved_records_and_the_patient_pack_hold_only_written_words(doctor, pers
 
 # --- what a person sees and hears ------------------------------------------------------------------
 
-UNREAD = {
-    "en-IN": "we couldn't read this. Ask your doctor or pharmacist before you take it.",
-    "hi-IN": "हम यह पढ़ नहीं पाए। लेने से पहले अपने डॉक्टर या फार्मासिस्ट से पूछें।",
+LENGTH_OR_NOTES = {
+    "en-IN": "Check your paper prescription and ask what it says. Don't skip a dose because of this.",
+    "hi-IN": "अपना काग़ज़ का पर्चा देखें और पूछें कि उसमें क्या लिखा है। इस वजह से कोई खुराक न छोड़ें।",
 }
+HOW_TO_TAKE = {
+    "en-IN": "Don't guess. Ask your doctor or pharmacist today how to take it.",
+    "hi-IN": "अंदाज़ा न लगाएँ। आज ही अपने डॉक्टर या फार्मासिस्ट से पूछें कि इसे कैसे लेना है।",
+}
+CHECK_ONLY = {"en-IN": LENGTH_OR_NOTES["en-IN"].split(" Don't")[0], "hi-IN": LENGTH_OR_NOTES["hi-IN"].split(" इस वजह")[0]}
+NO_DATE = {"en-IN": "We couldn't read the date. Ask the clinic.", "hi-IN": "हम तारीख नहीं पढ़ पाए। क्लिनिक से पूछें।"}
+ANOTHER_REASON = {
+    "en-IN": "Your doctor may be giving a medicine for another reason. Don't stop it without asking.",
+    "hi-IN": "हो सकता है डॉक्टर कोई दवा किसी और वजह से दे रहे हों। बिना पूछे उसे बंद न करें।",
+}
+PART_MISSED = {
+    "en-IN": "We may have missed or misread part of this. Check it against your paper prescription.",
+    "hi-IN": "हो सकता है इसका कोई हिस्सा छूट गया हो या ग़लत पढ़ा गया हो। इसे अपने काग़ज़ के पर्चे से मिलाएँ।",
+}
+# Nothing may tell a patient to wait before a dose, nor to carry on in a certain way.
+WAIT_OR_CARRY_ON = ("before you take", "before the next dose", "keep taking", "लेने से पहले", "खुराक से पहले", "लेते रहें")
+
+
+def unread_line(language, advice, *keys):
+    start, stop = {"en-IN": ("We couldn't read", "."), "hi-IN": ("हम यह नहीं पढ़ पाए", "।")}[language]
+    return f"{start}: {', '.join(LABELS[language][key] for key in keys)}{stop} {advice[language]}"
+
+
+def unread_line_in_both(advice, *keys):
+    return f"We couldn't read / हम यह नहीं पढ़ पाए: {', '.join(BOTH[key] for key in keys)}. {advice['en-IN']} {advice['hi-IN']}"
+
+
 UNSURE = {"en-IN": "We are not sure we read this correctly. Check it against your paper prescription.", "hi-IN": "हमें पक्का नहीं कि यह सही पढ़ा गया। इसे अपने काग़ज़ के पर्चे से मिलाएँ।"}
 LABELS = {
     "en-IN": {"dose": "Dose", "frequency": "How often", "day_pattern": "Marks", "duration": "How long", "notes": "Notes", "doctor_notes": "Your doctor's notes", "follow_up_date": "Next appointment"},
@@ -491,6 +577,7 @@ def draw(tmp_path):
     """Runs the page's own scripts in Node on the server's own answers."""
     node = shutil.which("node")
     if node is None:
+        assert not os.environ.get("CI"), "The page tests need Node, and CI must run them"
         pytest.skip("Node isn't installed")
     scripts = tmp_path / "care"
     shutil.copytree(WEB_DIR / "js" / "care", scripts)
@@ -524,7 +611,8 @@ def shown(client, details, monkeypatch, draw):
 @pytest.mark.parametrize("language", ["en-IN", "hi-IN"])
 def test_the_page_shows_the_message_first_and_the_doctors_words(shown, language):
     page = shown(PRESCRIPTIONS[0], PRESCRIPTIONS[3], language=language, doctor_notes="Come on Monday", follow_up_date="after 1 mon")
-    assert page["results"][0] == held.MESSAGE[language] and page["largest"] == 1
+    assert page["results"][:2] == [held.MESSAGE[language], ANOTHER_REASON[language]] and page["largest"] == 2
+    assert page["results"].count(ANOTHER_REASON[language]) == 1  # once on the page, not once per medicine
     for row in (PRESCRIPTIONS[0], PRESCRIPTIONS[3]):
         assert row[0] in page["results"]
         for key, value in zip(analyzer.FIELDS[1:], row[1:]):
@@ -539,13 +627,15 @@ def test_the_page_shows_the_message_first_and_the_doctors_words(shown, language)
 @pytest.mark.parametrize("language", ["en-IN", "hi-IN"])
 def test_listen_says_what_the_page_shows_and_always_the_message(shown, language):
     page = shown(PRESCRIPTIONS[0], METHOTREXATE, language=language, doctor_notes=text_field("", "unreadable"))
-    assert page["spoken"][0] == held.MESSAGE[language] and len(page["spoken"]) == 4  # message, two medicines, the notes
+    assert page["spoken"][0] == f"{held.MESSAGE[language]} {ANOTHER_REASON[language]}" and len(page["spoken"]) == 4  # two medicines and the notes
     results = " ".join(page["results"])
     for said in page["spoken"]:
-        assert said.endswith(held.MESSAGE[language])
+        assert held.MESSAGE[language] in said
         for part in re.split(r"(?<=[.।:])\s+", said):
             assert part.rstrip(".") in results, part
-    assert f"{LABELS[language]['frequency']}: {UNREAD[language]}" in page["spoken"][2]
+    for said in page["spoken"][1:3]:
+        assert ANOTHER_REASON[language] in said
+    assert unread_line(language, HOW_TO_TAKE, "frequency") in page["spoken"][2]
 
 
 def test_ai_text_added_to_an_answer_is_neither_shown_nor_read_aloud(shown):
@@ -558,18 +648,83 @@ def test_ai_text_added_to_an_answer_is_neither_shown_nor_read_aloud(shown):
 
 
 @pytest.mark.parametrize("language", ["en-IN", "hi-IN"])
-def test_every_unreadable_field_is_named_on_the_card_and_on_the_results(shown, language):
+def test_every_unreadable_field_is_named_once_with_one_piece_of_advice(shown, language):
     page = shown(METHOTREXATE, language=language, doctor_notes=text_field("", "unreadable"), follow_up_date=text_field("", "unsure"))
-    for key in ("frequency", "duration", "notes"):
-        assert f"{LABELS[language][key]}: {UNREAD[language]}" in page["results"]
-        assert f"{BOTH[key]}: {UNREAD['en-IN']} {UNREAD['hi-IN']}" in page["confirm"]
-    for lines, separator in ((page["confirm"], BOTH), (page["results"], None)):
-        text = " ".join(lines)
-        assert "squiggle" not in text  # a guess at an unreadable word isn't the doctor's word
-        for key in ("doctor_notes", "follow_up_date"):
-            assert (separator or LABELS[language])[key] in text
-    assert sum("couldn't read" in line or "पढ़ नहीं पाए" in line for line in page["results"]) == 5
+    # "Don't skip a dose" is left out beside an unread "how often": nobody knows yet which day the dose is on.
+    for line in (unread_line(language, HOW_TO_TAKE, "frequency"), unread_line(language, CHECK_ONLY, "duration", "notes"),
+                 unread_line(language, LENGTH_OR_NOTES, "doctor_notes"), f"{LABELS[language]['follow_up_date']}: {NO_DATE[language]}"):
+        assert page["results"].count(line) == 1, line
+    for line in (unread_line_in_both(HOW_TO_TAKE, "frequency"), unread_line_in_both(CHECK_ONLY, "duration", "notes"),
+                 unread_line_in_both(LENGTH_OR_NOTES, "doctor_notes"), f"{BOTH['follow_up_date']}: {NO_DATE['en-IN']} {NO_DATE['hi-IN']}"):
+        assert page["confirm"].count(line) == 1, line
+    assert "squiggle" not in " ".join(page["confirm"] + page["results"])  # a guess at an unreadable word isn't the doctor's word
     assert any(LABELS[language]["day_pattern"] in line and "1-0-0" in line for line in page["results"])
+
+
+LANTUS = ("Inj Lantus", "10 units", "HS", "", "", "")
+
+
+@pytest.mark.parametrize("language", ["en-IN", "hi-IN"])
+@pytest.mark.parametrize("medicine, whole, advice", [
+    (as_read(LANTUS), {"follow_up_date": text_field("", "unreadable")}, NO_DATE),
+    ({**as_read(LANTUS), "notes": text_field("", "unreadable")}, {}, LENGTH_OR_NOTES),
+    ({**as_read(("Tab Levetiracetam", "500 mg", "BD", "", "", "")), "duration": text_field("", "unreadable")}, {}, LENGTH_OR_NOTES),
+    ({**as_read(PRESCRIPTIONS[0]), "duration": text_field("", "unsure")}, {}, LENGTH_OR_NOTES),
+    ({**as_read(PRESCRIPTIONS[1]), "frequency": text_field("", "unreadable"), "day_pattern": text_field("1-0-0")}, {}, HOW_TO_TAKE),
+], ids=["insulin-appointment", "insulin-notes", "epilepsy-length", "antibiotic-length", "methotrexate-how-often"])
+def test_an_unread_detail_never_tells_anyone_to_wait_or_carry_on(shown, language, medicine, whole, advice):
+    page = shown(medicine, language=language, **whole)
+    for lines in (page["confirm"], page["results"], page["spoken"]):
+        text = " ".join(lines)
+        assert advice[language] in text
+        for other in (HOW_TO_TAKE, LENGTH_OR_NOTES, NO_DATE):
+            assert other is advice or other[language] not in text
+        for phrase in WAIT_OR_CARRY_ON:
+            assert phrase not in text
+
+
+def test_text_nobody_can_see_is_never_a_blank_field(client, details, monkeypatch, draw):
+    signed_in(client, details)
+    hidden = "\u200b\u2060 \ufeff\u3164"
+    row = {**as_read(PRESCRIPTIONS[0]), "dose": text_field(hidden), "notes": text_field(hidden, "unsure")}
+    nameless = as_read((hidden, "5 mg", "OD", "", "", ""))
+    result, _ = read(client, monkeypatch, row, nameless, doctor_notes=hidden)
+    assert [medicine["confirmable"] for medicine in result["medicines"]] == [True, False]
+    page = draw(read={"body": result}, explain={"body": explain(client, result["reading_id"], [0])}, language="en-IN")
+    text = " ".join(page["confirm"] + page["results"] + page["spoken"])
+    assert not set(hidden.replace(" ", "")) & set(text)
+    assert not any(line.startswith(("Dose", "Your doctor's notes")) for line in page["results"])
+    assert unread_line("en-IN", LENGTH_OR_NOTES, "notes") in page["results"]
+    assert "A medicine we could not read" in page["confirm"]
+
+
+# (photos 1 to 3, photo 4, what the patient gets)
+@pytest.mark.parametrize("on", [False, True])
+@pytest.mark.parametrize("first, second, merged", [
+    (("", "unreadable"), ("", "clear"), ("", "unreadable")),
+    (("", "unsure"), ("", "clear"), ("", "unsure")),
+    (("", "clear"), ("", "unreadable"), ("", "unreadable")),
+    (("come Monday", "clear"), ("stop Folitrax if fever", "clear"), ("come Monday; stop Folitrax if fever", "clear")),
+    (("come Monday", "clear"), ("stop Folitrax", "unsure"), ("come Monday; stop Folitrax", "unsure")),
+    (("come Monday", "clear"), ("", "unreadable"), ("come Monday", "unsure")),
+    (("", "unreadable"), ("come Monday", "clear"), ("come Monday", "unsure")),
+    (("come Monday", "clear"), ("", "clear"), ("come Monday", "clear")),
+    (("sqig", "unreadable"), ("come Monday", "clear"), ("come Monday", "unsure")),  # a guess is never shown as read
+])
+def test_four_photos_lose_no_note_and_no_appointment(client, details, monkeypatch, draw, on, first, second, merged):
+    signed_in(client, details)
+    switch(on)
+    parts = []
+    for value, legibility in (first, second):
+        part = reading(PRESCRIPTIONS[0]).model_dump()
+        part["doctor_notes"] = part["follow_up_date"] = text_field(value, legibility)
+        parts.append(ReadPrescription.model_validate(part))
+    monkeypatch.setattr(llm, "ask", lambda system, content, schema, **options: parts.pop(0))
+    result = post_photo(client, photos=4).json()
+    assert result["doctor_notes"] == result["follow_up_date"] == text_field(*merged)
+    if not on and merged[0] and merged[1] == "unsure":
+        page = draw(read={"body": result}, explain={"status": 500, "body": {}}, language="en-IN")
+        assert f"{BOTH['doctor_notes']}: {merged[0]} {PART_MISSED['en-IN']} {PART_MISSED['hi-IN']}" in page["confirm"]
 
 
 def test_a_field_nobody_wrote_is_not_called_unreadable(shown):
@@ -582,7 +737,8 @@ def test_an_unsure_field_says_to_check_the_paper(shown):
     page = shown({**as_read(PRESCRIPTIONS[0]), "name": text_field("Tab Amoxicillin", "unsure"), "dose": text_field("500 mg", "unsure")}, doctor_notes=text_field("Come Monday", "unsure"))
     assert f"Dose: 500 mg {UNSURE['en-IN']}" in page["results"]
     assert f"{BOTH['dose']}: 500 mg {UNSURE['en-IN']} {UNSURE['hi-IN']}" in page["confirm"]
-    assert sum(UNSURE["en-IN"] in line for line in page["results"]) == 3
+    assert sum(UNSURE["en-IN"] in line for line in page["results"]) == 2
+    assert f"Your doctor's notes: Come Monday {PART_MISSED['en-IN']}" in page["results"]
     for lines in (page["confirm"], page["results"]):  # an unsure name says so right under it
         assert UNSURE["en-IN"] in lines[lines.index("Tab Amoxicillin") + 1]
 

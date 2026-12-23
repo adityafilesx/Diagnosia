@@ -235,8 +235,13 @@ const HELD_WORDS = {
         heading: 'Your medicines', written: 'Written by your doctor', overall: 'For the whole prescription',
         pharmacist: 'Please ask your pharmacist or doctor about', listen: 'Listen', silent: 'Audio unavailable',
         unsure: 'We are not sure we read this correctly. Check it against your paper prescription.',
-        unread: "we couldn't read this. Ask your doctor or pharmacist before you take it.",
-        unreadOverall: "we couldn't read this. Ask your doctor or pharmacist before you take these medicines.",
+        unsureOverall: 'We may have missed or misread part of this. Check it against your paper prescription.',
+        unread: "We couldn't read", stop: '.',
+        askHow: "Don't guess. Ask your doctor or pharmacist today how to take it.",
+        checkPaper: 'Check your paper prescription and ask what it says.',
+        checkPaperAndKeepDoses: "Check your paper prescription and ask what it says. Don't skip a dose because of this.",
+        unreadDate: "We couldn't read the date. Ask the clinic.",
+        anotherReason: "Your doctor may be giving a medicine for another reason. Don't stop it without asking.",
         fields: { dose: 'Dose', frequency: 'How often', day_pattern: 'Marks', duration: 'How long', notes: 'Notes' },
         whole: { doctor_notes: "Your doctor's notes", follow_up_date: 'Next appointment' },
     },
@@ -244,8 +249,13 @@ const HELD_WORDS = {
         heading: 'आपकी दवाइयाँ', written: 'आपके डॉक्टर ने लिखा है', overall: 'पूरे पर्चे के लिए',
         pharmacist: 'इनके बारे में अपने फार्मासिस्ट या डॉक्टर से पूछें', listen: 'सुनें', silent: 'आवाज़ उपलब्ध नहीं है',
         unsure: 'हमें पक्का नहीं कि यह सही पढ़ा गया। इसे अपने काग़ज़ के पर्चे से मिलाएँ।',
-        unread: 'हम यह पढ़ नहीं पाए। लेने से पहले अपने डॉक्टर या फार्मासिस्ट से पूछें।',
-        unreadOverall: 'हम यह पढ़ नहीं पाए। ये दवाइयाँ लेने से पहले अपने डॉक्टर या फार्मासिस्ट से पूछें।',
+        unsureOverall: 'हो सकता है इसका कोई हिस्सा छूट गया हो या ग़लत पढ़ा गया हो। इसे अपने काग़ज़ के पर्चे से मिलाएँ।',
+        unread: 'हम यह नहीं पढ़ पाए', stop: '।',
+        askHow: 'अंदाज़ा न लगाएँ। आज ही अपने डॉक्टर या फार्मासिस्ट से पूछें कि इसे कैसे लेना है।',
+        checkPaper: 'अपना काग़ज़ का पर्चा देखें और पूछें कि उसमें क्या लिखा है।',
+        checkPaperAndKeepDoses: 'अपना काग़ज़ का पर्चा देखें और पूछें कि उसमें क्या लिखा है। इस वजह से कोई खुराक न छोड़ें।',
+        unreadDate: 'हम तारीख नहीं पढ़ पाए। क्लिनिक से पूछें।',
+        anotherReason: 'हो सकता है डॉक्टर कोई दवा किसी और वजह से दे रहे हों। बिना पूछे उसे बंद न करें।',
         fields: { dose: 'खुराक', frequency: 'कितनी बार', day_pattern: 'निशान', duration: 'कितने समय तक', notes: 'नोट' },
         whole: { doctor_notes: 'आपके डॉक्टर के नोट', follow_up_date: 'अगली मुलाक़ात' },
     },
@@ -257,26 +267,43 @@ function inBoth(english, hindi, glue = ' ') {
     return Object.fromEntries(Object.keys(english).map((key) => [key, inBoth(english[key], hindi[key], typeof english[key] === 'string' ? glue : ' / ')]));
 }
 const HELD_BOTH = inBoth(HELD_WORDS['en-IN'], HELD_WORDS['hi-IN']);
-HELD_BOTH.overall = inBoth(HELD_WORDS['en-IN'].overall, HELD_WORDS['hi-IN'].overall, ' / ');
+for (const key of ['overall', 'unread']) HELD_BOTH[key] = inBoth(HELD_WORDS['en-IN'][key], HELD_WORDS['hi-IN'][key], ' / ');
+HELD_BOTH.stop = '.';
 
-function heldMessage(text, language) {
+function heldMessage(text, language, extra = '') {
     const words = HELD_WORDS[language];
     return h('div', { class: 'banner warn', role: 'note', lang: language.slice(0, 2) },
-        h('p', { class: 'rx-held-message' }, text), listenButton(text, language, words.listen, words.silent));
+        h('p', { class: 'rx-held-message' }, text), extra ? h('p', { class: 'rx-held-message' }, extra) : null,
+        listenButton(`${text} ${extra}`.trim(), language, words.listen, words.silent));
 }
 
-// One field as the doctor wrote it. A field we couldn't read is named, because leaving it out would make
-// the prescription look complete. A field nobody wrote is left out.
-function writtenWords(field, label, words, unread = words.unread) {
-    const empty = !field.value.trim();
-    if (field.legibility === 'clear' && empty) return null;
-    const missing = field.legibility === 'unreadable' || empty;
-    return h('p', {}, h('span', { class: 'muted' }, `${label}: `), missing ? h('mark', {}, unread) : field.value,
-        missing || field.legibility === 'clear' ? null : h('span', {}, ' ', h('mark', {}, words.unsure)));
+function isUnread(field) {
+    return field.legibility === 'unreadable' || (field.legibility === 'unsure' && !field.value.trim());
+}
+
+// One field as the doctor wrote it. A field nobody wrote is left out, and an unread one is named below.
+function writtenWords(field, label, unsure) {
+    if (isUnread(field) || !field.value.trim()) return null;
+    return h('p', {}, h('span', { class: 'muted' }, `${label}: `), field.value,
+        field.legibility === 'clear' ? null : h('span', {}, ' ', h('mark', {}, unsure)));
+}
+
+// The fields we couldn't read, named together with one piece of advice, because leaving them out would
+// make the prescription look complete. The advice never says to wait before a dose or to carry on.
+function unreadWords(fields, labels, words, advice) {
+    const names = Object.keys(labels).filter((key) => isUnread(fields[key])).map((key) => labels[key]);
+    return names.length ? h('p', {}, h('mark', {}, `${words.unread}: ${names.join(', ')}${words.stop} ${advice}`)) : null;
 }
 
 function writtenLines(medicine, words) {
-    return Object.entries(words.fields).map(([key, label]) => writtenWords(medicine[key], label, words)).filter(Boolean);
+    const { duration, notes, ...howToTake } = words.fields;
+    const how = unreadWords(medicine, howToTake, words, words.askHow);
+    return [
+        ...Object.entries(words.fields).map(([key, label]) => writtenWords(medicine[key], label, words.unsure)),
+        how,
+        // "Don't skip a dose" would be wrong beside an unread "how often": a weekly medicine could be taken daily.
+        unreadWords(medicine, { duration, notes }, words, how ? words.checkPaper : words.checkPaperAndKeepDoses),
+    ].filter(Boolean);
 }
 
 // Sits right under the name, so it is clear what isn't certain.
@@ -285,7 +312,13 @@ function nameCheck(medicine, words) {
 }
 
 function wholeLines(reading, words) {
-    return Object.entries(words.whole).map(([key, label]) => writtenWords(reading[key], label, words, words.unreadOverall)).filter(Boolean);
+    const { doctor_notes: notes, follow_up_date: next } = words.whole;
+    return [
+        writtenWords(reading.doctor_notes, notes, words.unsureOverall),
+        unreadWords(reading, { doctor_notes: notes }, words, words.checkPaperAndKeepDoses),
+        writtenWords(reading.follow_up_date, next, words.unsureOverall),
+        isUnread(reading.follow_up_date) ? h('p', {}, h('span', { class: 'muted' }, `${next}: `), h('mark', {}, words.unreadDate)) : null,
+    ].filter(Boolean);
 }
 
 // A pause after each line, without doubling the mark a line already ends with.
@@ -308,7 +341,7 @@ function heldMedicine(medicine, message, language) {
         ...writtenLines(medicine.written, words),
         h('p', {}, medicine.purpose),
     ];
-    return h('div', { class: 'medicine-card rx-written' }, shown, heldListen(shown, message, language));
+    return h('div', { class: 'medicine-card rx-written' }, shown, heldListen(shown, `${words.anotherReason} ${message}`, language));
 }
 
 function heldView(data, language, reading, confirmed) {
@@ -316,7 +349,7 @@ function heldView(data, language, reading, confirmed) {
     const lang = language.slice(0, 2);
     const whole = wholeLines(reading, words);
     return [
-        heldMessage(data.held_message, language),
+        heldMessage(data.held_message, language, data.guidance ? words.anotherReason : ''),
         data.guidance && h('div', { class: 'sheet', lang },
             h('h2', {}, words.heading),
             data.guidance.medicines.map((medicine) => heldMedicine(medicine, data.held_message, language))),

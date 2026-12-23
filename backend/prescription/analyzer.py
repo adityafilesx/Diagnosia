@@ -168,10 +168,21 @@ def _read_once(images: List[Image.Image], second: bool = False) -> dict:
     for reading in readings[1:]:
         result["is_prescription"] = result["is_prescription"] or reading["is_prescription"]
         result["medicines"].extend(reading["medicines"])
+    if len(readings) > 1:
         for field in ("follow_up_date", "doctor_notes"):
-            if not result[field]["value"].strip():
-                result[field] = reading[field]
+            result[field] = _merged([reading[field] for reading in readings])
     return result
+
+
+def _merged(parts: List[dict]) -> dict:
+    """One field from groups of photos read separately. Every text that was read is kept, in order, and
+    a part that couldn't be read leaves the whole marked unsure, or unreadable when nothing was read."""
+    order = ("clear", "unsure", "unreadable")
+    worst = max((part["legibility"] for part in parts), key=order.index)
+    texts = [part["value"] for part in parts if part["value"].strip() and part["legibility"] != "unreadable"]
+    if texts:
+        return {"value": "; ".join(dict.fromkeys(texts)), "legibility": "unsure" if worst == "unreadable" else worst}
+    return {"value": "", "legibility": worst}
 
 
 def read_prescription(images: List[Image.Image]) -> dict:
@@ -187,6 +198,8 @@ def read_prescription(images: List[Image.Image]) -> dict:
             result = compare(result, _read_once(images, second=True))
         except (llm.AIUnavailable, llm.AIDeclined):
             result["read_twice"] = False  # one reading only, exactly as when the setting is off
+    if not settings_store.reminders_on():
+        held.blank_invisible(result)
     for medicine in result["medicines"]:
         medicine["plain"] = crosscheck.decoded(ConfirmedMedicine.model_validate(_fields(medicine)))
         name = medicine["name"]
@@ -635,9 +648,13 @@ def explain_prescription(medicines: List[ConfirmedMedicine], language: Language,
         for medicine in medicines
         if not is_explainable(medicine)
     ]
-    if not settings_store.reminders_on():
-        codes, answered_by = held.purposes(explainable)
+
+    def held_answer(codes: List[str], answered_by: str) -> dict:
         return {**held.explanation(explainable, codes, language), "explained_by": answered_by, "ask_pharmacist": ask_pharmacist}
+
+    unsure = [held.NOT_SURE] * len(explainable)
+    if not settings_store.reminders_on():
+        return held_answer(*held.purposes(explainable))
     guidance = None
     explained_by = ""
     if explainable:
@@ -661,17 +678,18 @@ def explain_prescription(medicines: List[ConfirmedMedicine], language: Language,
         guidance = llm.ask(EXPLAIN_SYSTEM, request, Guidance, tool="prescription_explain").model_dump()
         explained_by = llm.last_model()  # before the planning call below, which may use another model
         if not settings_store.reminders_on():  # switched off while the AI was answering: its words are dropped
-            codes = [held.NOT_SURE] * len(explainable)
-            return {**held.explanation(explainable, codes, language), "explained_by": explained_by, "ask_pharmacist": ask_pharmacist}
+            return held_answer(unsure, explained_by)
         # Each sentence is checked against the prescription's own numbers, and shown beside the
         # rule-decoded directions. A sentence with a number the prescription doesn't give is replaced.
         guidance["medicines"] = crosscheck.check_guidance(guidance["medicines"], explainable, language)
     plan = plan_unresolved(explainable, doctor_notes)
-    return {
+    answer = {
         "guidance": guidance,
         "explained_by": explained_by,
         "schedule": build_schedule(explainable, language, guidance, plan=plan),
         "plan": plan,
         "ask_pharmacist": ask_pharmacist,
     }
+    # Asked once more, because the planning call above can be slow too.
+    return answer if settings_store.reminders_on() else held_answer(unsure, explained_by)
 
