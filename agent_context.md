@@ -347,8 +347,9 @@ Known gaps of the add-ons:
   Settings, then `python -m backend.operator_cli graph-rebuild`. The container has no data volume, so
   the copy goes when the container is removed; rebuild it from SQLite with the same command.
 - Live tests are deselected by `pytest.ini`. Run them with `CURAI_LIVE_TESTS=1` and `-m live`.
-- `test_patient_pack.py` used to fail now and then in a full run (a race with the app's background loop);
-  it hasn't since the Neo4j pass moved to the delivery loop, but watch it.
+- `test_patient_pack.py` used to fail now and then: the check for phone numbers also read the record's own random
+  ID, and about 1 in 300 looks like a phone number. Fixed in `sync._send`. A record held for that reason before the
+  fix stays held until `operator_cli pack-rebuild --patient <id>`.
 
 ## Features held for regulatory review
 
@@ -420,7 +421,9 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
      goes in Meko memory" rule below, for made-up patients only, at the Meko judges' request.
   2. **Line endings**, fixed by `.gitattributes`: the frozen files under `backend/tests/ai_eval/diagnofast/`
      must keep LF endings on Windows, or `test_the_frozen_files_match_their_recorded_hashes` fails. Never
-     change the hashes instead.
+     change the hashes instead. Checked in a clone with `core.autocrlf=true` on a Mac, not on Windows yet.
+     A Windows checkout made before this keeps its old endings after a pull: with no unsaved changes there,
+     delete that folder, `start_local.sh` and `scripts/render_start.sh`, then `git checkout --` the same paths.
   3. `docs/integrations/PATIENT_PACKS.md` must be updated with the memory port.
 - **Test run time.** The full suite is about 2,200 tests: about 75 seconds on a Mac with 8 or more cores,
   split into four parallel runs. One earlier Windows run took 2.5 hours. Run single files while

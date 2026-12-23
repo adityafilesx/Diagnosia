@@ -358,7 +358,7 @@ Releasing the write lock before AI calls is done well across the routes I checke
 | Medium | The container trusts any forwarded address, so rate limits can be dodged if it is reached directly. | `Dockerfile:16` |
 | Medium | Audit rows are guarded inside the app only. Someone with file access could alter them. | WI-286 |
 | Medium | Without the encryption key file, lab uploads fail and recordings are quietly dropped. | `CURAI_DOCUMENT_KEY_FILE` |
-| Low | Pillow 13.0.0 has CVE-2026-137940, [fixed in 13.1.0](https://security-tracker.debian.org/tracker/CVE-2026-137940). It affects `ImageMath`, which you don't use, but it will fail your CI audit. | `requirements.lock:89` |
+| Low | Pillow 13.0.0 has CVE-2026-137940, [fixed in 13.1.0](https://security-tracker.debian.org/tracker/CVE-2026-137940). 13.1.0 was not on PyPI on 23 December 2026, so there is nothing to upgrade to yet. It affects `ImageMath`, which you don't use, but it will fail your CI audit. | `requirements.lock:89` |
 | Low | No `Permissions-Policy` header, so the microphone isn't restricted by page. | `app.py` |
 
 **Good news on injection:** in the workspace and interview pages I found no place where patient or AI text becomes HTML. Everything goes through text nodes. Cross-site checks, Argon2 and hashed tokens are sound.
@@ -435,7 +435,7 @@ Size: S is a day or two, M about a week, L several weeks, for one developer. WI 
 
 | PR | Work | Done when | Size |
 |---|---|---|---|
-| A1 | `fix/opd-test-clock`: fixed clock in the 12 date-bound tests. Pillow to 13.1.0. | Branch suite passes on any date | S |
+| A1 | `fix/opd-test-clock`: fixed clock in the 12 date-bound tests. Pillow to 13.1.0 when PyPI has it. | Branch suite passes on any date | S |
 | A2 | Merge `feature/rename-to-curai`. Tag `main` first. Delete contained branches. | `main` passes on Linux and Windows | S |
 | A3 | `fix/non-daily-dosing`: weekly, alternate-day, named-day and monthly rules. Unknown means no schedule. | Methotrexate "once a week 1-0-0" gives a weekly reminder and never a daily one | M |
 | A4 | `fix/commit-before-reply`: `Depends(get_db, scope="function")` or an explicit commit | A forced commit failure returns 500 | S |
