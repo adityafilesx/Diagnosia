@@ -136,7 +136,7 @@ Handwriting reading is the risky part, so **nothing is explained until the patie
 1. `/api/prescription/read` takes up to 4 photos of one prescription (front and back). A vision
    model (Gemini first, then Groq) returns a fixed structure, marking each field `clear`, `unsure` or
    `unreadable`. It's told never to guess. The fourth photo is read separately; `analyzer._merged` keeps both parts'
-   overall notes and appointment dates.
+   overall notes and appointment dates, with the switch on or off.
 2. With the switch on, `shorthand.py` decodes OD, BD, TDS, HS, SOS, BBF, `1-0-1`, `x x 1` and so on with plain rules,
    not AI. It returns nothing rather than guessing. A fixed schedule is withheld when the marks
    disagree with the written frequency, and SOS/PRN medicines never get a fixed time.
@@ -418,9 +418,10 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
 
 ## Where things stand (last checked 23 December 2026)
 
-- **`iiitd` is the working branch** for the IIITD hackathon. It sits on top of `main` (the Curai rename
-  and about 40 hardening changes, then the add-ons above). The owner may make it GitHub's default branch;
-  until the team says otherwise, branch from and open pull requests into `iiitd` for hackathon work.
+- **`iiitd` was the working branch** for the IIITD hackathon. The owner chose `main` as the base in December 2026, and
+  `integration/iteration-1` holds the work waiting for approval to go there. It sits on top of `main` (the Curai rename
+  and about 40 hardening changes, then the add-ons above). Until that
+  is approved, `main` doesn't have the hackathon work or the fixes after it.
 - **The name is Curai** (see "What it is"). The December 2026 rename covered text, `CURAI_*`
   settings, logger names, the cookie, the `X-Curai-Background` header and the logos
   (`web/icons/curai-logo.png` and `web/images/logo_inv.svg`, restored from the first Curai rename, at
@@ -457,8 +458,10 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
   written only in the doctor's overall notes. So does methotrexate written only "OD": that needs a doctor-approved
   list of medicines that are normally weekly. **Daily medicines can also become weekly, which the older code
   didn't do:** "1 mon" (one month) is read as Monday, so amlodipine or insulin for "1 mon" is reminded on Mondays only,
-  and "OD including Sundays" becomes Sundays only. This must be fixed before the switch is turned on for anyone real. A stricter version is on `fix/WI-A3-daily-only-when-understood`, but it failed its patient-safety
-  review: it can hide the reminder for an important daily medicine such as insulin. Don't use the reminders with
+  and "OD including Sundays" becomes Sundays only. This must be fixed before the switch is turned on for anyone real. A second, harder
+  list of 508 gave 307 daily. A stricter version is on `fix/WI-A3-daily-only-when-understood`, but it failed review after three repairs:
+  it can call a regular medicine such as insulin "only when needed", or end reminders early because of an unrelated note.
+  Marks in Devanagari digits with no frequency ("१-०-०") give three doses a day, on every version. Don't use the reminders with
   real patients until this is settled.
 - **A plain "Yes" with the AI down.** If the form's own urgent question (chest pain, breathlessness,
   fainting) is answered "Yes" or "हाँ", the interview carries on. `red_flags.screen` sees the answer, not
@@ -466,7 +469,9 @@ One Meko datapack per patient, used as a search index. See `docs/integrations/PA
 - **No time zone is set.** "Today" is the server's date (`date.today()`, SQLite `localtime`), so on a UTC
   server the OPD day is one behind from 00:00 to 05:30 IST.
 - **Older `diagnosia.db` databases aren't picked up.** Installs from `iiitd` or judge mode used that name and
-  `DIAGNOSIA_*` settings. After the rename the app starts with an empty `curai.db` and no error. Point
+  `DIAGNOSIA_*` settings. After the rename the app starts with an empty `curai.db` and no error, **and falls back to
+  the development defaults: demo mode and default consent on, secure cookies off**, even where the old names said
+  otherwise. Rename every setting before starting the new code there. Point
   `CURAI_DB` at the old file, or rename it, and rename the settings, above all `CURAI_DOCUMENT_KEY_FILE`:
   without the old key ring, encrypted documents can't be opened.
 - **SQLite contention.** One writer at a time. A request that has written anything (an audit row

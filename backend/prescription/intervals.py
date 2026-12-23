@@ -1,8 +1,10 @@
 """Works out which days a medicine is for, with plain rules, not AI.
 
 Most medicines are for every day. Some are not: methotrexate is usually once a week, and taking it
-daily can kill. So a prescription that says anything other than every day gives a DayRule here. If
-the days can't be worked out for certain the rule is `unclear`, and no reminder is set at all.
+daily can kill. So wording recognised here as something other than every day gives a DayRule. If it is
+recognised but the days can't be worked out, the rule is `unclear` and no reminder is set. Wording that
+isn't recognised still counts as every day, and some is misread ("1 mon" as Monday), which is why
+reminders are switched off by default (settings_store.reminders_on).
 """
 import re
 import unicodedata

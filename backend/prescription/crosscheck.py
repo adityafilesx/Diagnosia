@@ -2,8 +2,8 @@
 
 The explanation is written by a model, and a model can say "three times a day" for a medicine
 written as twice. Every number in its sentence must be one the prescription gives: an amount, a
-dose, how many times a day, or how long. It must also give the right days: a weekly medicine is never
-called daily. A sentence that fails either check is not shown. The patient
+dose, how many times a day, or how long. It must also give the days worked out by
+intervals.py, which can miss a weekly medicine. A sentence that fails either check is not shown. The patient
 gets the prescription's own words instead. This only ever rejects: it never rewrites the sentence.
 """
 import re

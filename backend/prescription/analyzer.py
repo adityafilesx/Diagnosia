@@ -387,8 +387,8 @@ def resolve_slots(medicine: ConfirmedMedicine, ai_plan: Optional[dict] = None) -
     Marks written on the prescription win. If they disagree with the written frequency, one was
     misread, so nothing is scheduled. With no marks, the usual times for BD, TDS and the like are
     used and marked `assumed`. After that comes the AI plan, which has already been checked.
-    Anything else is left for the doctor or pharmacist, never guessed. So is a medicine that isn't for
-    every day when the days can't be worked out.
+    Anything else is left for the doctor or pharmacist. So is a medicine recognised as not for every day
+    when its days can't be worked out. Wording that isn't recognised still counts as every day.
     """
     rule = intervals.for_medicine(medicine)
     if rule and rule.unclear:
