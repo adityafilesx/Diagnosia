@@ -238,8 +238,7 @@ const HELD_WORDS = {
         unsureOverall: 'We may have missed or misread part of this. Check it against your paper prescription.',
         unread: "We couldn't read", stop: '.',
         askHow: "Don't guess. Ask your doctor or pharmacist today how to take it.",
-        checkPaper: 'Check your paper prescription and ask what it says.',
-        checkPaperAndKeepDoses: "Check your paper prescription and ask what it says. Don't skip a dose because of this.",
+        askLength: 'Check your paper prescription and ask your doctor or pharmacist how long to take it.',
         askNote: 'Check your paper prescription and ask your doctor or pharmacist today what it says.',
         unreadDate: "We couldn't read the date. Ask the clinic.",
         anotherReason: "Your doctor may be giving a medicine for another reason. Don't stop it without asking.",
@@ -253,8 +252,7 @@ const HELD_WORDS = {
         unsureOverall: 'हो सकता है इसका कोई हिस्सा छूट गया हो या ग़लत पढ़ा गया हो। इसे अपने काग़ज़ के पर्चे से मिलाएँ।',
         unread: 'हम यह नहीं पढ़ पाए', stop: '।',
         askHow: 'अंदाज़ा न लगाएँ। आज ही अपने डॉक्टर या फार्मासिस्ट से पूछें कि इसे कैसे लेना है।',
-        checkPaper: 'अपना काग़ज़ का पर्चा देखें और पूछें कि उसमें क्या लिखा है।',
-        checkPaperAndKeepDoses: 'अपना काग़ज़ का पर्चा देखें और पूछें कि उसमें क्या लिखा है। इस वजह से कोई खुराक न छोड़ें।',
+        askLength: 'अपना काग़ज़ का पर्चा देखें और अपने डॉक्टर या फार्मासिस्ट से पूछें कि इसे कब तक लेना है।',
         askNote: 'अपना काग़ज़ का पर्चा देखें और आज ही अपने डॉक्टर या फार्मासिस्ट से पूछें कि उसमें क्या लिखा है।',
         unreadDate: 'हम तारीख नहीं पढ़ पाए। क्लिनिक से पूछें।',
         anotherReason: 'हो सकता है डॉक्टर कोई दवा किसी और वजह से दे रहे हों। बिना पूछे उसे बंद न करें।',
@@ -299,13 +297,11 @@ function unreadWords(fields, labels, words, advice) {
 
 function writtenLines(medicine, words) {
     const { duration, notes, ...howToTake } = words.fields;
-    const how = unreadWords(medicine, howToTake, words, words.askHow);
     return [
         ...Object.entries(words.fields).map(([key, label]) => writtenWords(medicine[key], label, words.unsure)),
-        how,
-        // "Don't skip a dose" would be wrong beside an unread "how often": a weekly medicine could be taken daily.
-        unreadWords(medicine, { duration }, words, how ? words.checkPaper : words.checkPaperAndKeepDoses),
-        unreadWords(medicine, { notes }, words, words.askNote), // a note may say which days, so nothing about doses
+        unreadWords(medicine, howToTake, words, words.askHow),
+        unreadWords(medicine, { duration }, words, words.askLength),
+        unreadWords(medicine, { notes }, words, words.askNote),
     ].filter(Boolean);
 }
 
