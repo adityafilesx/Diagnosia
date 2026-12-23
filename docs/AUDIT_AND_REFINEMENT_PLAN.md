@@ -127,7 +127,7 @@ holds it, or there was nothing to test. Fixed issues stay listed.
 
 | ID | Sev | Finding | Verified | Check | Fixed by | Now |
 |---|---|---|---|---|---|---|
-| I-50 | S3 | The README says "58 proposed LOINC mappings". The data file has 49 analytes, and the mapping table is never read by the parser. | ✔ | `python3 -c "import json;print(len(json.load(open('backend/lablens/analytes.json'))['analytes']))"` | WI-108 | Partly: the README says 49 (checked by reading). The parser still doesn't read the mapping table; only the mapping review and the exports use it |
+| I-50 | S3 | The README says "58 proposed LOINC mappings". The data file has 49 analytes, and the mapping table is never read by the parser. | ✔ | `python3 -c "import json;print(len(json.load(open('backend/lablens/analytes.json'))['analytes']))"` | WI-108 | Partly: the README says 49 (checked by reading). The parser still doesn't read the mapping table; the mapping review, the readiness check and the exports do |
 | I-51 | S3 | The docs and the product copy say interview links are "single use". They are not (I-03). | ✔ | `grep -rn -i "single-use\|single use" docs README.md agent_context.md web/*.html` | WI-102, WI-108 | Fixed, checked by reading: the wording is left only in this plan |
 | I-52 | S2 | The product story is "six tools, one record, in the order of a visit", but no tool hands anything to the next. `HANDOFF_PURPOSE` is empty. | ◐ | `grep -n "HANDOFF_PURPOSE" backend/careflow/delivery.py` | WI-270 | Open |
 | I-53 | S2 | The DiagnoFast report and a patient's saved prescription list live beside the shared record, not in it. Kiosk visits have no patient record at all and are orphaned. | ◐ | `grep -n "patient_id" backend/diagnofast/routes.py \| head` | WI-271 | Open |
