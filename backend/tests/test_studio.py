@@ -48,3 +48,16 @@ def test_studio_is_opt_in(client):
     for entry in ("care.html", "login.html"):
         assert "studio.css" not in client.get(f"/{entry}").text
         assert "studio.css" in client.get(f"/studio/{entry}").text
+
+
+def test_session_status_exposes_only_a_boolean(client, details):
+    path = "/api/auth/session"
+    guest = client.get(path)
+    assert guest.status_code == 200
+    assert guest.json() == {"authenticated": False}
+    assert guest.headers["cache-control"] == "no-store"
+    assert client.get("/api/me").status_code == 401
+    assert client.post("/api/auth/register", json=details).status_code == 201
+    assert client.get(path).json() == {"authenticated": True}
+    assert client.post("/api/auth/logout").status_code == 204
+    assert client.get(path).json() == {"authenticated": False}

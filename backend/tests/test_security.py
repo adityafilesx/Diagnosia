@@ -15,6 +15,9 @@ from backend.db import connect
 from backend.tests.conftest import grant, linked_patient, verified_organization
 
 PUBLIC = {("POST", "/api/auth/register"), ("POST", "/api/auth/login"), ("POST", "/api/auth/logout")}
+# Studio uses this single boolean to route guests. test_studio covers both
+# possible responses and verifies that the profile itself stays protected.
+PUBLIC.add(("GET", "/api/auth/session"))
 # Explicit deployment configuration gates self-service visits; no existing chart is exposed.
 PUBLIC |= {("GET", "/api/diagnofast/kiosk"), ("POST", "/api/diagnofast/kiosk/intakes")}
 # Public like the kiosk itself: refused unless a kiosk doctor is configured, and rate-limited.
@@ -73,7 +76,7 @@ GATES = (
     "_kiosk_doctor", "_managed_slot", "_managed_booking", "_managed_doctors", "_open_slot", "_finished_intake", "_network_scope",
 )
 NEEDS_NO_RECORD = {
-    "register", "login", "logout", "me", "my_status", "accept_invitation", "system_status", "system_readiness",
+    "register", "login", "logout", "session_status", "me", "my_status", "accept_invitation", "system_status", "system_readiness",
     "consent_purposes", "list_patients", "create_patient", "create_my_record", "join_with_code", "list_notifications",
     "mark_notification_read", "get_practitioner", "save_practitioner", "create_organization", "list_organizations",
     "list_mappings", "inbox", "sent", "exception_queue", "board", "follow_up", "call_list", "read", "explain",

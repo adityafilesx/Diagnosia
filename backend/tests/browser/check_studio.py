@@ -3,6 +3,7 @@
 Requires Playwright for Python and Chromium. This uses the seeded fictional
 accounts, opens forms and switches records, without uploading or saving data.
 """
+import os
 import shutil
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 from backend.synthetic.seed_accounts import PASSWORD
 
 
-BASE = "http://127.0.0.1:8000/studio/"
+BASE = os.environ.get("CURAI_STUDIO_URL", "http://127.0.0.1:8000/studio/")
 TOOLS = ("diagnofast", "clinscribe", "lablens", "prescription", "referrals", "discharge")
 
 
@@ -33,13 +34,47 @@ def login(page, user):
         expect(page.locator("#rail a").first).to_be_visible()
 
 
+def check_scroll(page):
+    """Exercise actual transform changes, both scroll directions and user overrides."""
+    page.emulate_media(reduced_motion="no-preference")
+    page.goto(BASE)
+    page.evaluate("document.fonts.ready")
+    expect(page.locator("#motion")).to_have_text("Pause motion")
+    if page.viewport_size["width"] <= 840:
+        page.locator(".menu").click()
+        expect(page.locator("#navigation a").first).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(page.locator(".menu")).to_be_focused()
+        expect(page.locator("#navigation")).to_be_hidden()
+    assert page.locator(".entry.waiting").count() > 0
+    page.evaluate("scrollTo(0, 280)")
+    page.wait_for_function("""() => {
+        const matrix = selector => new DOMMatrix(getComputedStyle(document.querySelector(selector)).transform);
+        return matrix('.crop img').m42 > 0 && matrix('.sample').m42 < 0 && matrix('.progress').a > 0;
+    }""")
+    for entry in page.locator(".entry").all():
+        entry.evaluate("el => el.scrollIntoView({block: 'center'})")
+        expect(entry.locator(".tool-card")).to_have_css("opacity", "1")
+    for index in (0, 1, 2, 1, 0):
+        page.locator("#scenes article").nth(index).evaluate("el => el.scrollIntoView({block: 'center'})")
+        expect(page.locator("#phase")).to_have_text(f"0{index + 1} / 03")
+        expect(page.locator(".slide").nth(index)).to_have_class("slide active")
+    size = page.evaluate("document.body.scrollHeight")
+    page.locator("#motion").click()
+    assert page.evaluate("document.body.scrollHeight") == size
+    page.evaluate("scrollTo(0, 280)")
+    page.wait_for_function("""() => new DOMMatrix(getComputedStyle(document.querySelector('.sample')).transform).m42 === 0""")
+    page.emulate_media(reduced_motion="reduce")
+    expect(page.locator(".waiting")).to_have_count(0)
+
+
 def check(page):
     page.goto(BASE)
     expect(page.locator(".tile")).to_have_count(6)
     expect(page.locator("#motion")).to_have_text("Play motion")
     page.locator("#motion").click()
     expect(page.locator("#motion")).to_have_text("Pause motion")
-    page.locator("#scenes article").last.scroll_into_view_if_needed()
+    page.locator("#scenes article").last.evaluate("el => el.scrollIntoView({block: 'center'})")
     expect(page.locator("#phase")).to_have_text("03 / 03")
     page.locator("#motion").click()
     for stage, count in [("before", 1), ("during", 2), ("after", 3), ("all", 6)]:
@@ -48,7 +83,7 @@ def check(page):
     reflow(page)
     page.locator(".tile").first.click()
     page.locator("#signUpButton").click()
-    expect(page.locator("#role")).to_be_visible()
+    expect(page.locator("#role")).to_be_focused()
     reflow(page)
     page.locator("#signInButton").click()
     page.locator('#signInForm .password-toggle-btn').click()
@@ -67,7 +102,7 @@ def check(page):
 
     for tool in TOOLS:
         page.goto(BASE + "care.html#/" + tool)
-        expect(page.locator(f'.studio-stage canvas[data-shape="{tool}"]')).to_be_attached()
+        expect(page.locator(f'.studio-stage .instrument[data-shape="{tool}"]')).to_be_attached()
         page.locator(".studio-help summary").click()
         expect(page.locator(".studio-help li")).to_have_count(3)
         reflow(page)
@@ -118,6 +153,8 @@ if __name__ == "__main__":
             errors = []
             page = browser.new_page(viewport={"width": width, "height": 844}, reduced_motion="reduce")
             page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+            check_scroll(page)
             check(page)
             assert not errors, errors
             print(f"PASS Studio at {width}px")

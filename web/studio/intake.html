@@ -7,18 +7,27 @@
     <title>DiagnoFast · Your visit starts here</title>
     <link rel="icon" href="mark.svg" />
     <meta name="color-scheme" content="light" />
-    <link rel="stylesheet" href="../css/tokens.css" />
+
     <link rel="stylesheet" href="../css/tools.css" />
+    <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fonts/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="system.css" />
     <link rel="stylesheet" href="studio.css" />
   </head>
   <body class="intake-page">
     <header class="intake-header">
-      <a class="intake-logo" href="index.html"><img src="mark.svg" width="34" height="34" alt="" />Curai</a>
+      <a class="intake-logo wordmark" href="index.html"
+        ><img src="mark.svg" width="34" height="34" alt="" />Curai</a
+      >
       <span class="intake-product"
-        >DiagnoFast <small>Before you see the doctor · डॉक्टर से मिलने से पहले</small></span
+        >DiagnoFast
+        <small>Before you see the doctor · <span lang="hi">डॉक्टर से मिलने से पहले</span></small></span
       >
     </header>
     <main class="intake-shell">
+      <p class="demo-label">
+        Demo · Fictional records only / <span lang="hi">केवल काल्पनिक जानकारी दें</span>
+      </p>
       <ol id="intake-journey" class="journey" aria-label="Your visit / आपकी विज़िट">
         <li data-stage="language"><span class="journey-en">Language</span> <span lang="hi">भाषा</span></li>
         <li data-stage="consent"><span class="journey-en">Agree</span> <span lang="hi">सहमति</span></li>
@@ -26,7 +35,7 @@
         <li data-stage="done"><span class="journey-en">Done</span> <span lang="hi">पूरा</span></li>
       </ol>
       <section id="intake-inactive" class="tool-panel" hidden>
-        <h1>Please ask reception / रिसेप्शन पर पूछें</h1>
+        <h1>Please ask reception / <span lang="hi">रिसेप्शन पर पूछें</span></h1>
         <p id="intake-inactive-message">
           This link is no longer active. Please ask reception for a new link.
         </p>
@@ -34,26 +43,27 @@
       <section id="intake-specialties" class="tool-panel" hidden aria-labelledby="specialty-title">
         <p class="intake-eyebrow">Welcome · <span lang="hi">स्वागत है</span></p>
         <h1 id="specialty-title">Which department are you visiting?</h1>
-        <p>अपना विभाग चुनें। If you’re unsure, ask reception to help you choose.</p>
+        <p><span lang="hi">अपना विभाग चुनें।</span> If you’re unsure, ask reception to help you choose.</p>
         <div id="intake-specialty-grid" class="specialty-grid"></div>
       </section>
       <section id="intake-welcome" class="tool-panel" hidden>
         <h1>Namaste<span id="intake-name"></span></h1>
         <p id="intake-department"></p>
         <button id="intake-change-specialty" class="tool-secondary" type="button" hidden>
-          Change department / विभाग बदलें
+          Change department / <span lang="hi">विभाग बदलें</span>
         </button>
         <div id="intake-demographics" class="demographics" hidden>
           <div>
-            <label class="tool-label" for="intake-patient-name">Name / नाम</label
+            <label class="tool-label" for="intake-patient-name">Name / <span lang="hi">नाम</span></label
             ><input id="intake-patient-name" type="text" maxlength="120" autocomplete="off" required />
           </div>
           <div>
-            <label class="tool-label" for="intake-age">Age in years / उम्र (optional)</label
+            <label class="tool-label" for="intake-age"
+              >Age in years / <span lang="hi">उम्र</span> (optional)</label
             ><input id="intake-age" type="number" min="0" max="130" step="1" />
           </div>
           <div>
-            <label class="tool-label" for="intake-sex">Sex / लिंग (optional)</label
+            <label class="tool-label" for="intake-sex">Sex / <span lang="hi">लिंग</span> (optional)</label
             ><select id="intake-sex">
               <option value="">Not stated / नहीं बताया</option>
               <option value="female">Female / महिला</option>
@@ -62,11 +72,13 @@
             </select>
           </div>
         </div>
-        <p class="tool-label" id="intake-language-title">भाषा चुनें / Choose your language</p>
+        <p class="tool-label" id="intake-language-title">
+          <span lang="hi">भाषा चुनें</span> / Choose your language
+        </p>
         <input id="intake-language" type="hidden" value="" />
         <div class="language-choice" role="group" aria-labelledby="intake-language-title">
           <button id="intake-language-hi" type="button" lang="hi" aria-pressed="false" data-language="hi-IN">
-            हिन्दी
+            <span lang="hi">हिन्दी</span>
           </button>
           <button id="intake-language-en" type="button" lang="en" aria-pressed="false" data-language="en-IN">
             English
@@ -134,7 +146,9 @@
       </section>
       <section id="intake-finish" class="tool-panel" hidden>
         <p id="intake-finish-message" class="intake-question" aria-live="assertive"></p>
-        <a id="intake-reset" class="use-now" href="intake.html">Finish / समाप्त करें</a>
+        <a id="intake-reset" class="use-now" href="intake.html"
+          >Finish / <span lang="hi">समाप्त करें</span></a
+        >
       </section>
       <section id="intake-status" class="tool-panel" hidden aria-labelledby="intake-status-title">
         <h1 id="intake-status-title"></h1>
@@ -148,11 +162,13 @@
       </section>
       <div id="intake-help-box" class="help-box" hidden>
         <button id="intake-help-button" class="tool-secondary" type="button">
-          Tell reception / रिसेप्शन को बताएँ
+          Tell reception / <span lang="hi">रिसेप्शन को बताएँ</span>
         </button>
         <p id="intake-help-status" class="intake-hint" role="status"></p>
       </div>
-      <p class="intake-help">Need help at any time? Please tell reception. / मदद के लिए रिसेप्शन पर बताएँ।</p>
+      <p class="intake-help">
+        Need help at any time? Please tell reception. / <span lang="hi">मदद के लिए रिसेप्शन पर बताएँ।</span>
+      </p>
     </main>
     <script src="../js/tools.js"></script>
     <script src="../js/intake.js"></script>

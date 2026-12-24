@@ -7,20 +7,23 @@
     <meta name="color-scheme" content="light dark" />
     <title>Curai</title>
     <script src="../js/theme.js"></script>
-    <link rel="stylesheet" href="../css/tokens.css" />
+
     <link rel="stylesheet" href="../css/care.css" />
     <link rel="icon" type="image/svg+xml" href="mark.svg" />
+    <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fonts/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="system.css" />
     <link rel="stylesheet" href="studio.css" />
   </head>
   <body>
     <a class="skip" href="#main">Skip to the main content</a>
     <div class="app">
       <aside id="sidebar" class="sidebar" aria-label="Curai">
-        <a class="brand" href="#/home" aria-label="Curai home"
+        <a class="brand wordmark" href="#/home" aria-label="Curai home"
           ><img src="mark.svg" width="34" height="34" alt="" />Curai</a
         >
         <nav id="rail" class="rail" aria-label="Tools"></nav>
-        <a href="./" class="studio-site">← Explore Curai</a>
+        <a href="./" class="studio-site">← Back to Curai</a>
       </aside>
       <div id="scrim" class="scrim" hidden></div>
       <div class="workspace">
@@ -33,7 +36,7 @@
             aria-controls="sidebar"
             aria-label="Open the tools menu"
           ></button>
-          <a class="topbar-brand" href="#/home" aria-label="Curai home"
+          <a class="topbar-brand wordmark" href="#/home" aria-label="Curai home"
             ><img src="mark.svg" width="34" height="34" alt="" />Curai</a
           >
           <section id="wristband" class="wristband" aria-label="Current patient"></section>
@@ -45,7 +48,7 @@
             <button class="topbar-link" id="sign-out" type="button">Sign out</button>
           </div>
         </header>
-        <p class="studio-notice">Studio preview · Use fictional records only</p>
+        <p class="studio-notice">Demo workspace · Use fictional records only</p>
         <p id="demo-note" class="demo-note" hidden>
           Demo: made-up patients only. Nothing here is a real person or real medical advice.
         </p>
@@ -55,6 +58,5 @@
     </div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <script type="module" src="workspace.js"></script>
-    <script type="module" src="../js/care/app.js"></script>
   </body>
 </html>

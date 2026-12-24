@@ -259,3 +259,9 @@ def logout(
 @router.get("/me")
 def me(user: sqlite3.Row = Depends(require_user)) -> dict:
     return _public_user(user)
+
+
+@router.get("/auth/session")
+def session_status(user: Optional[sqlite3.Row] = Depends(current_user)) -> dict[str, bool]:
+    """Let a guest choose the sign-in screen without requesting a protected profile."""
+    return {"authenticated": user is not None}

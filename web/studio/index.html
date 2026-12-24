@@ -4,126 +4,409 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title>Curai · One connected care record</title>
+    <title>Curai · One patient record, six clinical tools</title>
     <link rel="icon" href="mark.svg" />
+    <link rel="preload" as="font" href="fonts/plus-jakarta-sans.woff2" type="font/woff2" crossorigin />
+    <link rel="preload" as="font" href="fonts/inter.woff2" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="system.css" />
     <link rel="stylesheet" href="public.css" />
     <script type="module" src="landing.js"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
     <header>
-      <div class="wrap row spread">
-        <a class="logo" href="./"><img width="40" height="40" src="mark.svg" alt="" />Curai</a>
-        <nav class="row">
-          <a href="#tools">All tools</a><a href="#journey">Follow a visit</a><a href="#FAQ">Help</a>
+      <div class="wrap mast">
+        <a class="wordmark" href="./"><img src="mark.svg" alt="" width="37" height="37" />Curai</a>
+        <nav id="navigation" aria-label="Main">
+          <a href="#tools">Clinical tools</a><a href="#journey">How it works</a><a href="guide.html">Guides</a
+          ><a href="#FAQ">FAQ</a>
         </nav>
-        <div class="row">
-          <button type="button" id="motion" hidden>Pause motion</button
-          ><a class="sign" href="login.html">Sign in →</a>
+        <div class="access">
+          <button class="menu" aria-controls="navigation" aria-expanded="false" aria-label="Menu" hidden>
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M3 6h18M3 12h18M3 18h18" />
+            </svg></button
+          ><button id="motion" hidden>Pause motion</button
+          ><a class="sign" href="login.html"
+            >Sign in
+            <span aria-hidden="true"
+              ><svg
+                aria-hidden="true"
+                width="18"
+                height="18"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M4 16 16 4M5 4h11v11" /></svg></span
+          ></a>
         </div>
       </div>
+      <div class="progress" aria-hidden="true"></div>
     </header>
-    <main id="main" class="wrap">
-      <section class="hero">
+    <main id="main">
+      <section class="hero wrap">
         <div class="intro">
-          <div class="badge">Clinic prototype · Fictional cases only</div>
-          <h1>One visit.<br /><span>One clear story.</span></h1>
+          <div class="eyebrow">Clinical workspace</div>
+          <h1>One patient.<br /><em>One record.</em></h1>
           <p>
-            From a patient’s first words to the next follow-up, six tools bring the visit together for your
-            clinic.
+            Bring interviews, consultation notes, lab results and follow-up care together in one shared
+            patient record.
           </p>
-          <div class="row">
+          <div class="cta">
             <a class="primary" href="care.html">Open workspace <span aria-hidden="true">→</span></a
-            ><a href="#tools">Explore tools ↓</a>
+            ><a class="secondary" href="#tools">Explore tools <span aria-hidden="true">↓</span></a>
           </div>
+          <p class="notice">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              aria-hidden="true"
+            >
+              <path d="M12 2 3.8 5v6q0 7 8.2 11 8.2-4 8.2-11V5Z" />
+              <path d="M12 10v6m0-10v2" /></svg
+            >Demo workspace · Use fictional records only
+          </p>
         </div>
-        <figure class="graphic">
-          <canvas aria-hidden="true" data-shape="record"></canvas>
-          <figcaption>Fig. 01 &nbsp; / &nbsp; The connected record</figcaption>
-        </figure>
-      </section>
-      <section id="tools">
-        <div class="row spread">
-          <h2>The care journey</h2>
-          <div class="row filters" role="group" aria-label="Filter by stage" hidden>
-            <button aria-pressed="true" data-filter="all">All</button>
-            <button aria-pressed="false" data-filter="before">Before</button>
-            <button aria-pressed="false" data-filter="during">During</button>
-            <button aria-pressed="false" data-filter="after">After</button>
+        <div class="portrait">
+          <div class="crop">
+            <img
+              src="consultation.webp"
+              width="1402"
+              height="1122"
+              fetchpriority="high"
+              alt="A doctor listening to her patient in a consultation"
+            />
           </div>
-        </div>
-        <p class="sr" role="status" id="count"></p>
-        <div class="cards">
-          <a class="tile" data-stage="before" href="care.html#/diagnofast"
-            ><canvas data-shape="diagnofast" aria-hidden="true"></canvas><small>Before the visit</small>
-            <h3>DiagnoFast</h3>
-            <p>Collect a patient’s history in Hindi or English for the doctor to review.</p></a
-          >
-          <a class="tile" data-stage="during" href="care.html#/clinscribe"
-            ><canvas data-shape="clinscribe" aria-hidden="true"></canvas><small>During the visit</small>
-            <h3>ClinScribe</h3>
-            <p>Compare a draft consultation note with the conversation before signing.</p></a
-          >
-          <a class="tile" data-stage="during" href="care.html#/lablens"
-            ><canvas data-shape="lablens" aria-hidden="true"></canvas><small>During the visit</small>
-            <h3>LabLens</h3>
-            <p>Check each value and unit against the original lab report.</p></a
-          >
-          <a class="tile" data-stage="after" href="care.html#/prescription"
-            ><canvas data-shape="prescription" aria-hidden="true"></canvas><small>After the visit</small>
-            <h3>Prescription Analyzer</h3>
-            <p>Confirm medicine names before reading or hearing an explanation.</p></a
-          >
-          <a class="tile" data-stage="after" href="care.html#/referrals"
-            ><canvas data-shape="referrals" aria-hidden="true"></canvas><small>After the visit</small>
-            <h3>ReferralLoop</h3>
-            <p>Follow a referral from the request to the specialist’s response.</p></a
-          >
-          <a class="tile" data-stage="after" href="care.html#/discharge"
-            ><canvas data-shape="discharge" aria-hidden="true"></canvas><small>After the visit</small>
-            <h3>DischargeCare</h3>
-            <p>Turn the discharge plan into a checklist for the family and care team.</p></a
-          >
+          <figure class="sample" aria-label="Illustration of a sample voice interview">
+            <figcaption>
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <rect x="9" y="2" width="6" height="13" rx="3" />
+                <path d="M5 10v1a7 7 0 0014 0v-1m-7 8v4" /></svg
+              >Voice intake <small>00:24</small>
+            </figcaption>
+            <div class="wave" aria-hidden="true"></div>
+            <div class="sample-foot"><span>DiagnoFast</span><span>Hindi · English</span></div>
+          </figure>
         </div>
       </section>
-      <section class="journey" id="journey">
+      <section class="library" id="tools">
+        <div class="wrap">
+          <div class="section-head">
+            <h2>Clinical tools</h2>
+            <div class="filters" role="group" aria-label="Filter by visit stage" hidden>
+              <button aria-pressed="true" data-filter="all">All tools</button>
+              <button aria-pressed="false" data-filter="before">Before</button>
+              <button aria-pressed="false" data-filter="during">During</button>
+              <button aria-pressed="false" data-filter="after">After</button>
+            </div>
+          </div>
+          <span class="sr" role="status" id="count"></span>
+          <div class="cards">
+            <article class="entry">
+              <div class="tool-card">
+                <div class="art">
+                  <span class="instrument" data-shape="diagnofast" aria-hidden="true"></span>
+                </div>
+                <div class="tile-copy">
+                  <small class="eyebrow">before the visit</small>
+                  <h3>DiagnoFast</h3>
+                  <p>Collect a history by voice or text in Hindi or English before the consultation.</p>
+                </div>
+                <div class="card-actions">
+                  <a
+                    class="tile"
+                    data-stage="before"
+                    href="care.html#/diagnofast"
+                    aria-label="Open tool — DiagnoFast"
+                    >Open tool
+                    <span aria-hidden="true"
+                      ><svg
+                        aria-hidden="true"
+                        width="18"
+                        height="18"
+                        viewBox="0 0 20 20"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path d="M4 16 16 4M5 4h11v11" /></svg></span
+                  ></a>
+                  <a href="guide.html#diagnofast" aria-label="View guide — DiagnoFast">View guide</a>
+                </div>
+              </div>
+            </article>
+            <article class="entry">
+              <div class="tool-card">
+                <div class="art">
+                  <span class="instrument" data-shape="clinscribe" aria-hidden="true"></span>
+                </div>
+                <div class="tile-copy">
+                  <small class="eyebrow">during the visit</small>
+                  <h3>ClinScribe</h3>
+                  <p>Turn a conversation into a draft note for the clinician to check and sign.</p>
+                </div>
+                <div class="card-actions">
+                  <a
+                    class="tile"
+                    data-stage="during"
+                    href="care.html#/clinscribe"
+                    aria-label="Open tool — ClinScribe"
+                    >Open tool
+                    <span aria-hidden="true"
+                      ><svg
+                        aria-hidden="true"
+                        width="18"
+                        height="18"
+                        viewBox="0 0 20 20"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path d="M4 16 16 4M5 4h11v11" /></svg></span
+                  ></a>
+                  <a href="guide.html#clinscribe" aria-label="View guide — ClinScribe">View guide</a>
+                </div>
+              </div>
+            </article>
+            <article class="entry">
+              <div class="tool-card">
+                <div class="art">
+                  <span class="instrument" data-shape="lablens" aria-hidden="true"></span>
+                </div>
+                <div class="tile-copy">
+                  <small class="eyebrow">during the visit</small>
+                  <h3>LabLens</h3>
+                  <p>Check values and units against a lab report before adding them to a trend.</p>
+                </div>
+                <div class="card-actions">
+                  <a
+                    class="tile"
+                    data-stage="during"
+                    href="care.html#/lablens"
+                    aria-label="Open tool — LabLens"
+                    >Open tool
+                    <span aria-hidden="true"
+                      ><svg
+                        aria-hidden="true"
+                        width="18"
+                        height="18"
+                        viewBox="0 0 20 20"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path d="M4 16 16 4M5 4h11v11" /></svg></span
+                  ></a>
+                  <a href="guide.html#lablens" aria-label="View guide — LabLens">View guide</a>
+                </div>
+              </div>
+            </article>
+            <article class="entry">
+              <div class="tool-card">
+                <div class="art">
+                  <span class="instrument" data-shape="prescription" aria-hidden="true"></span>
+                </div>
+                <div class="tile-copy">
+                  <small class="eyebrow">after the visit</small>
+                  <h3>Prescription Analyzer</h3>
+                  <p>Confirm medicine names and hear what each medicine is commonly used for.</p>
+                </div>
+                <div class="card-actions">
+                  <a
+                    class="tile"
+                    data-stage="after"
+                    href="care.html#/prescription"
+                    aria-label="Open tool — Prescription Analyzer"
+                    >Open tool
+                    <span aria-hidden="true"
+                      ><svg
+                        aria-hidden="true"
+                        width="18"
+                        height="18"
+                        viewBox="0 0 20 20"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path d="M4 16 16 4M5 4h11v11" /></svg></span
+                  ></a>
+                  <a href="guide.html#prescription" aria-label="View guide — Prescription Analyzer"
+                    >View guide</a
+                  >
+                </div>
+              </div>
+            </article>
+            <article class="entry">
+              <div class="tool-card">
+                <div class="art">
+                  <span class="instrument" data-shape="referrals" aria-hidden="true"></span>
+                </div>
+                <div class="tile-copy">
+                  <small class="eyebrow">after the visit</small>
+                  <h3>ReferralLoop</h3>
+                  <p>
+                    Track the referral from the first request through review of the specialist’s response.
+                  </p>
+                </div>
+                <div class="card-actions">
+                  <a
+                    class="tile"
+                    data-stage="after"
+                    href="care.html#/referrals"
+                    aria-label="Open tool — ReferralLoop"
+                    >Open tool
+                    <span aria-hidden="true"
+                      ><svg
+                        aria-hidden="true"
+                        width="18"
+                        height="18"
+                        viewBox="0 0 20 20"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path d="M4 16 16 4M5 4h11v11" /></svg></span
+                  ></a>
+                  <a href="guide.html#referrals" aria-label="View guide — ReferralLoop">View guide</a>
+                </div>
+              </div>
+            </article>
+            <article class="entry">
+              <div class="tool-card">
+                <div class="art">
+                  <span class="instrument" data-shape="discharge" aria-hidden="true"></span>
+                </div>
+                <div class="tile-copy">
+                  <small class="eyebrow">after the visit</small>
+                  <h3>DischargeCare</h3>
+                  <p>Organise the discharge plan into staff tasks and a checklist for the family.</p>
+                </div>
+                <div class="card-actions">
+                  <a
+                    class="tile"
+                    data-stage="after"
+                    href="care.html#/discharge"
+                    aria-label="Open tool — DischargeCare"
+                    >Open tool
+                    <span aria-hidden="true"
+                      ><svg
+                        aria-hidden="true"
+                        width="18"
+                        height="18"
+                        viewBox="0 0 20 20"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path d="M4 16 16 4M5 4h11v11" /></svg></span
+                  ></a>
+                  <a href="guide.html#discharge" aria-label="View guide — DischargeCare">View guide</a>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+      <section class="journey wrap" id="journey">
         <div class="pin">
-          <div class="badge">Asha’s visit · Scroll to explore</div>
-          <h2>From speech<br />to a shared record.</h2>
-          <canvas id="storyart" data-shape="diagnofast" aria-hidden="true"></canvas>
-          <div class="row spread"><span id="phase">01 / 03</span><a href="#FAQ">Skip story ↓</a></div>
+          <div class="example">
+            <div class="example-top">
+              <span class="eyebrow">Asha’s visit</span><span id="phase">01 / 03</span>
+            </div>
+            <div class="slides" aria-hidden="true">
+              <div class="slide active">
+                <span class="instrument" data-shape="diagnofast"></span><b>Patient interview</b>
+                <p lang="hi">“तीन दिन से खाँसी है।”</p>
+              </div>
+              <div class="slide">
+                <span class="instrument" data-shape="clinscribe"></span><b>Consultation note</b>
+                <p>Draft awaiting clinician review</p>
+              </div>
+              <div class="slide">
+                <span class="instrument" data-shape="referrals"></span><b>Specialist response</b>
+                <p>Returned for review</p>
+              </div>
+            </div>
+            <div class="track"><div></div></div>
+          </div>
+          <a class="skip-story" href="#FAQ">Skip the example ↓</a>
         </div>
         <div id="scenes">
           <article>
-            <span>01 &nbsp; Before the visit</span>
-            <h3>A question in her own language.</h3>
-            <p lang="hi">“तीन दिन से खाँसी है।”</p>
-            <p>“I’ve had a cough for three days.” Asha checks her answer before sharing it.</p>
-            <a class="switch" href="guide.html#diagnofast">Explore DiagnoFast →</a>
+            <div>
+              <span class="eyebrow">01 / Before the visit</span>
+              <h2>Start with the patient’s words.</h2>
+              <p>
+                “I’ve had a cough for three days.” Asha answers in Hindi, checks the wording and shares her
+                history with the clinic.
+              </p>
+              <a href="guide.html#diagnofast">Explore DiagnoFast →</a>
+            </div>
           </article>
           <article>
-            <span>02 &nbsp; During the visit</span>
-            <h3>Every draft needs a source.</h3>
-            <p>
-              The doctor checks the note against Asha’s words. A previous report stays beside the extracted
-              values and units.
-            </p>
-            <a class="switch" href="guide.html#clinscribe">Compare a note →</a>
+            <div>
+              <span class="eyebrow">02 / During the visit</span>
+              <h2>Check the draft together.</h2>
+              <p>
+                With Asha’s consent, the clinician records the conversation. They compare the draft with the
+                transcript and correct it before signing.
+              </p>
+              <a href="guide.html#clinscribe">Explore ClinScribe →</a>
+            </div>
           </article>
           <article>
-            <span>03 &nbsp; After the visit</span>
-            <h3>A clear next step.</h3>
-            <p>
-              When a specialist replies, the referring clinician still needs to review the response. A
-              returned note and a closed referral mean different things.
-            </p>
-            <a class="switch" href="guide.html#referrals">Follow a referral →</a>
+            <div>
+              <span class="eyebrow">03 / After the visit</span>
+              <h2>Follow the referral.</h2>
+              <p>
+                The specialist sends a response. Asha’s referring clinician reviews the outcome and decides
+                what needs to happen next.
+              </p>
+              <a href="guide.html#referrals">Explore ReferralLoop →</a>
+            </div>
           </article>
         </div>
       </section>
-      <section id="FAQ">
+      <section class="faq wrap" id="FAQ">
         <div>
-          <div class="badge">Using Curai</div>
           <h2>Before you start</h2>
           <a href="guide.html">Browse the tool guides →</a>
         </div>
@@ -131,38 +414,38 @@
           <details>
             <summary>Can I use real patient records?</summary>
             <p>
-              No. This prototype is for fictional examples only. It is not approved for clinical use,
-              diagnosis or treatment. Do not rely on it for emergency care.
+              No. Use fictional examples only. This prototype is not approved for clinical diagnosis or
+              treatment. For emergencies, contact local emergency services.
             </p>
           </details>
           <details>
             <summary>How do I start an interview?</summary>
             <p>
-              Clinic staff can create a DiagnoFast link. The patient can open that link without an account.
-              For a fictional walk-through, <a href="intake.html">open the self-service kiosk</a>.
+              Clinic staff create the interview link in DiagnoFast. Patients can follow that link without an
+              account or try the <a href="intake.html">self-service kiosk</a> with fictional details.
             </p>
           </details>
           <details>
-            <summary>Why can’t I see every tool?</summary>
+            <summary>Who can use the tools?</summary>
             <p>
-              Access depends on your role, verification, clinic settings and the patient record you have open.
-              Recording, transcription and document reading may need additional setup and consent.
+              Access depends on your role, verification, clinic settings and selected patient. Sign in to see
+              your available tools. Reading reports or transcribing a visit may require setup and consent.
             </p>
           </details>
           <details>
-            <summary>Can I switch back?</summary>
+            <summary>Can I return to the original site?</summary>
             <p>
-              Yes. <a href="../index.html">Open the original Curai site</a> or
-              <a href="../care.html">return to the original workspace</a>. Both versions use the same account.
+              Yes. Both versions share your account and records.
+              <a href="../care.html">Open the original workspace</a>.
             </p>
           </details>
         </div>
       </section>
     </main>
-    <footer class="wrap row spread">
-      <a href="./">Curai ↑</a><a href="mailto:support@curai.in">support@curai.in</a
-      ><a href="../privacy.html">Privacy</a><a href="../terms_of_service.html">Terms</a
-      ><a href="../index.html">Original site</a>
+    <footer class="wrap">
+      <a class="wordmark" href="./"><img src="mark.svg" alt="" />Curai</a
+      ><a href="mailto:support@curai.in">Contact</a><a href="../privacy.html">Privacy</a
+      ><a href="../terms_of_service.html">Terms</a><a href="../index.html">Original site</a>
     </footer>
   </body>
 </html>

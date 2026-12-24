@@ -7,26 +7,39 @@
     <title>DiagnoFast · Find your booking</title>
     <link rel="icon" href="mark.svg" />
     <meta name="color-scheme" content="light" />
-    <link rel="stylesheet" href="../css/tokens.css" />
+
     <link rel="stylesheet" href="../css/tools.css" />
+    <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fonts/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="system.css" />
     <link rel="stylesheet" href="studio.css" />
   </head>
   <body class="intake-page">
     <header class="intake-header">
-      <a class="intake-logo" href="index.html"><img src="mark.svg" width="34" height="34" alt="" />Curai</a>
-      <span class="intake-product">DiagnoFast <small>Find your booking · अपनी बुकिंग खोजें</small></span>
+      <a class="intake-logo wordmark" href="index.html"
+        ><img src="mark.svg" width="34" height="34" alt="" />Curai</a
+      >
+      <span class="intake-product"
+        >DiagnoFast <small>Find your booking · <span lang="hi">अपनी बुकिंग खोजें</span></small></span
+      >
     </header>
     <main class="intake-shell">
+      <p class="demo-label">
+        Demo · Fictional records only / <span lang="hi">केवल काल्पनिक जानकारी दें</span>
+      </p>
+      <p id="lookup" role="status">
+        Checking your booking… / <span lang="hi">बुकिंग की जाँच हो रही है…</span>
+      </p>
       <section id="slot-inactive" class="tool-panel" hidden>
-        <h1>Please ask reception / रिसेप्शन पर पूछें</h1>
+        <h1>Please ask reception / <span lang="hi">रिसेप्शन पर पूछें</span></h1>
         <p id="slot-inactive-message">This QR code isn't active. Please ask reception.</p>
       </section>
       <section id="slot-phone" class="tool-panel" hidden aria-labelledby="slot-title">
         <p class="intake-eyebrow">Step 1 of 3 · <span lang="hi">चरण 1 / 3</span></p>
-        <h1 id="slot-title">Find your booking / अपनी बुकिंग खोजें</h1>
+        <h1 id="slot-title">Find your booking / <span lang="hi">अपनी बुकिंग खोजें</span></h1>
         <p id="slot-details"></p>
         <label class="tool-label" for="slot-phone-number"
-          >Mobile number used for booking / बुकिंग वाला मोबाइल नंबर</label
+          >Mobile number used for booking / <span lang="hi">बुकिंग वाला मोबाइल नंबर</span></label
         >
         <input
           id="slot-phone-number"
@@ -37,15 +50,17 @@
           placeholder="98765 43210"
         />
         <div class="tool-actions">
-          <button id="slot-send" class="use-now" type="button">Get a code / कोड पाएँ</button>
+          <button id="slot-send" class="use-now" type="button">
+            Get a code / <span lang="hi">कोड पाएँ</span>
+          </button>
         </div>
         <p id="slot-phone-error" class="tool-error" role="alert" hidden></p>
       </section>
       <section id="slot-code" class="tool-panel" hidden aria-labelledby="slot-code-title">
         <p class="intake-eyebrow">Step 2 of 3 · <span lang="hi">चरण 2 / 3</span></p>
-        <h1 id="slot-code-title">Type the 6-digit code / 6 अंकों का कोड लिखें</h1>
+        <h1 id="slot-code-title">Type the 6-digit code / 6 <span lang="hi">अंकों का कोड लिखें</span></h1>
         <p id="slot-demo-note" class="intake-hint" hidden></p>
-        <label class="tool-label" for="slot-code-input">Code / कोड</label>
+        <label class="tool-label" for="slot-code-input">Code / <span lang="hi">कोड</span></label>
         <input
           id="slot-code-input"
           type="text"
@@ -54,18 +69,22 @@
           autocomplete="one-time-code"
         />
         <div class="tool-actions">
-          <button id="slot-verify" class="use-now" type="button">Check / जाँचें</button>
+          <button id="slot-verify" class="use-now" type="button">
+            Check / <span lang="hi">जाँचें</span>
+          </button>
         </div>
         <p id="slot-code-error" class="tool-error" role="alert" hidden></p>
       </section>
       <section id="slot-names" class="tool-panel" hidden aria-labelledby="slot-names-title">
         <p class="intake-eyebrow">Step 3 of 3 · <span lang="hi">चरण 3 / 3</span></p>
-        <h1 id="slot-names-title">Choose your name / अपना नाम चुनें</h1>
-        <p>Names are partly hidden. / नाम आंशिक रूप से छिपे हैं।</p>
+        <h1 id="slot-names-title">Choose your name / <span lang="hi">अपना नाम चुनें</span></h1>
+        <p>Names are partly hidden. / <span lang="hi">नाम आंशिक रूप से छिपे हैं।</span></p>
         <div id="slot-name-list" class="specialty-grid"></div>
         <p id="slot-names-error" class="tool-error" role="alert" hidden></p>
       </section>
-      <p class="intake-help">Need help? Please ask reception. / मदद के लिए रिसेप्शन पर जाएँ।</p>
+      <p class="intake-help">
+        Need help? Please ask reception. / <span lang="hi">मदद के लिए रिसेप्शन पर जाएँ।</span>
+      </p>
     </main>
     <script src="../js/tools.js"></script>
     <script type="module" src="booking.js"></script>

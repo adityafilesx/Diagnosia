@@ -4,7 +4,7 @@ export const steps = {
   diagnofast: [
     'Clinic staff choose a department and make an interview link. Check the patient before sharing it.',
     'The patient chooses Hindi or English and reviews the consent request. They can speak or type and correct their answers.',
-    'Staff review the report against the answers. Follow the clinic’s usual emergency process independently of this tool.',
+    'Staff compare the report with the answers. For emergencies, follow the clinic’s usual emergency process immediately.',
   ],
   clinscribe: [
     'Open the patient and check the visit and language. Explain recording and get consent before starting.',
@@ -22,7 +22,7 @@ export const steps = {
     'Read or listen to an explanation of confirmed names in English or Hindi. Follow the prescriber’s original instructions.',
   ],
   referrals: [
-    'A clinician chooses a destination, question, priority and reply date. Review the permitted documents before sending.',
+    'A clinician chooses the receiving service, clinical question, priority and reply date. Review the permitted documents before sending.',
     'The receiving team responds. Track requests for information and overdue replies separately from scheduled appointments.',
     'The referring clinician reviews the returned outcome before closing the referral. A reply alone does not close it.',
   ],

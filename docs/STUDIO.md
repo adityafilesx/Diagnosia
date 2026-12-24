@@ -1,74 +1,82 @@
 # Curai Studio
 
-Studio is an optional frontend at `/studio/`. Use fictional data only. Both interfaces
-share the same account, permissions, server and records. Actions in Studio can change
-the same data visible at `/care.html`. Use the synthetic server for reviews.
+Studio lives at `/studio/`. The original site is still at `/`. The two interfaces use
+the same accounts, permissions and data. Use the synthetic server and fictional
+records. This design review does not validate medical performance.
 
-## Try it
+## Phase 1 · Audit
 
-1. Follow the repository setup instructions, then run `python -m backend.synthetic.serve`.
-2. Open <http://127.0.0.1:8000/studio/>. Filter the cards by visit stage, follow the
-   scrolling visit or open `/studio/guide.html` to read about each tool without signing in.
-3. Open a tool, sign in with a seeded fictional account and check the selected record.
-   For example, a staff member can enter `/studio/care.html#/diagnofast` directly.
-   Use a patient account separately to review the patient experience.
-4. Return to `/` or `/care.html` at any time. The existing site, emailed or generated
-   links and bookmarks continue to work. Some shared links can open the original UI.
+The baseline is the Studio implementation on `main` at `fda7b47`. Paths below
+start at the repository root. The observations combine source inspection with
+desktop and phone captures. They are design findings, not clinician interview data.
 
-## Audit and changes
-
-These observations use Chromium, a fictional staff account with a selected patient,
-and reduced motion. Positions are rounded CSS pixels from the top of the page at
-390 × 844. They measure layout and discoverability. They do not measure clinical
-accuracy, time saved or user satisfaction.
-
-| Page | Observed friction | Studio response |
+| Screen and source | Frontend finding | Workflow consequence |
 | --- | --- | --- |
-| Home page | The 7,747 px page made the relationship between six tools hard to scan. | Show one workspace action and six cards grouped by visit stage. A skippable fictional visit explains handoffs. The page measured 4,557 px. |
-| Sign-in | Main content started 243 px down the screen. | Start at 58 px on mobile, offer password visibility and account creation, focus errors and prevent duplicate submissions. Keep the intended workspace destination through sign-in. |
-| Staff home and record | Patient search started near the bottom of the first screen. Narrow layouts could exceed 320 px. | Offer a search shortcut at 246 px. Keep alerts, patient identity and a short record identifier visible. Reflow the patient list and record sections. |
-| DiagnoFast | The create-link button was 1,249 px down, after the queue. | Offer queue and new interview shortcuts at 373 px. Keep the form associated with its patient and label simulated ABHA input. |
-| ClinScribe | The session action was at 845 px. Recording, history and review competed for space. | Link to the consultation and session history at 373 px. Preserve the recording notice, setup errors and review sequence. |
-| LabLens | Empty report and trend sections were difficult to distinguish. | Give each a named shortcut. Identify accepted files and allow local selection to be cleared before sending. |
-| Prescription Analyzer | The long upload flow separated photo choice from consent. | Jump to photos at 348 px, keep step labels visible, allow clearing and reset consent when photos change. |
-| ReferralLoop | The expanded form pushed the first tracking tab to 1,182 px. | Initially collapse the composer. The first tracking tab starts at 539 px. Keep the patient name on the composer. |
-| DischargeCare | The destination field had little guidance and the board was below the form. | Give a destination example and a board shortcut. Preserve the separate family checklist and approval flow. |
+| Shared styles · `web/studio/public.css`, `web/studio/studio.css`, `web/css/tokens.css` | Platform-dependent fonts, non-standard weights, heading tracking down to −0.068em and several conflicting mobile heading rules. The inherited faint token #6b7d79 is below 4.5 on white. | Focused headings look like links. Identifiers, dates and names lack distinct typography. The faint color should never carry critical information. |
+| Home · `web/studio/index.html`, `public.css`, `landing.js`, `art.js` | nth-child selects pastel backgrounds. The canvas redraws thousands of points on a timer. Measured scroll targets also move. Disabling motion removes minimum heights, jumping the page. The cards have no stagger. | Visitors see an abstract shape before they understand the clinical task. Opening a card immediately requests sign-in. Mobile navigation loses links. |
+| Sign-in · `web/studio/login.html`, `signin.js`, `web/js/login.js` | A large animated panel competes with the form. Switching to registration focuses first name before role. The busy state lacks a status label. The guest profile probe returns 401. | Staff can miss the account type selector. A waiting user has no explanation for a disabled button. |
+| Dashboard · `web/studio/care.html`, `workspace.js`, `web/js/care/home.js` | Small, nested queue tiles, duplicated search affordances and little numeric hierarchy. Failed counts and zero counts both lack a number. | A failed lookup can be confused with a quiet waiting room. Search, patient context and urgent work must remain visible. |
+| DiagnoFast · `web/studio/workspace.js`, `web/js/care/diagnofast.js` | New interview targets the last layout child. Simulation is only a placeholder. The form is one long column. | Adding a sibling can break navigation. Typing hides the simulated status of ABHA. |
+| ClinScribe · `web/studio/studio.css`, `web/js/care/clinscribe.js` | The title, artwork, jumps, two banners and step pills stack above setup. The initial heading says to start recording when the action only opens a session. | Users have difficulty distinguishing setup from microphone activation and service readiness. |
+| LabLens · `web/studio/workspace.js`, `web/js/care/lablens.js` | Navigation depends on section text and upload availability. The two empty sections have the same weight as the upload panel. | Read-only users need access to reports and trends. Values that still need review should stand out. |
+| Prescription Analyzer · `web/studio/studio.css`, `web/studio/workspace.js`, `web/js/care/prescription.js` | A shortcut called Add photos only jumps to an input. Step layout, warning and file form compete for the first screen. | People may expect the picker to open or miss the medicine-list warning. A change of photos must still reset consent. |
+| ReferralLoop · `web/studio/workspace.js`, `web/js/care/referrals.js` | Unconditional closing of the composer and wrapped tracking pills. Lists load after the heading. | A user reviewing a response needs the selected view and count to remain obvious. A new referral should not obscure pending work. |
+| DischargeCare · `web/studio/workspace.js`, `web/js/care/discharge.js` | Going to has only a temporary hint. Starting a plan has the treatment of a secondary action. | The destination must remain clear after entry. Review of existing discharges should remain separate from plan creation. |
+| Guides · `web/studio/guide.html`, `guide.js` | Repeated oversized tinted diagrams and early hash positioning. | On a phone, the next step can be pushed below the fold or shift after fonts load. |
+| Intake and booking · `web/studio/intake.html`, `slot.html`, `booking.js` | Mixed-language prompts lack consistent language tags and all booking states start hidden. | A slow lookup can appear blank. Assistive software needs language cues. |
 
-Some forms are longer with larger controls and guides. The new shortcuts move focus
-to sections without skipping required inputs. In a 320 px viewport the original
-staff and patient homes, record overview and ClinScribe overflowed horizontally.
-The Studio review found no page-width overflow across 23 views each at 320, 390
-and 1,440 px. This only covers the sampled data and states.
+## Phase 2 · Implementation
 
-## Design and implementation
+- `web/studio/system.css` supplies the Studio tokens. Plus Jakarta Sans headings use
+  −0.02 to −0.03em tracking. Inter body text uses 1.58 line height. IBM Plex Mono
+  identifies dates, short IDs and counts. Noto Sans Devanagari covers Hindi.
+  Local WOFF2 files and their SIL licenses come from Fontsource. No remote font requests.
+- The light theme uses #F5F7FB canvas, white surfaces, #101E38 ink, #43536D
+  secondary text and #164BD4 actions. Dark mode pairs #142138 surfaces with
+  #F4F7FF text and #A1C2FF actions. Green, amber and red carry status with text.
+  A one-pixel rule, 18 px card radius and two low-opacity shadows separate tasks.
+- `consultation.webp` and `instruments.webp` are generated illustrations for this
+  interface. The consultation depicts fictional people. The voice sample is
+  decorative. It never reads a microphone, record or upload.
+- `landing.js` batches scroll updates with requestAnimationFrame. It measures
+  stationary wrappers, moves the photo and example in opposite directions and
+  scales a progress line. IntersectionObserver reveals tools in 75 ms steps.
+  Three scenes drive the sticky example. Only transforms and opacity animate.
+  The pause control leaves document height intact. Reduced motion starts paused.
+- `studio.css` replaces the previous Studio overrides. The shared clinical CSS
+  continues to supply the structural rules for clinical controls and print.
+  Studio disables inherited loops. `workspace.js` preserves the real forms,
+  permissions, clinical alerts, review and recording handlers. New controls
+  target actual fields and named regions. Explicit empty count messages map to
+  zero. Unrecognised status messages get a dash.
+- `GET /api/auth/session` returns one boolean for initial routing. It uses the
+  existing session dependency. The profile and every clinical API remain
+  protected. Studio permits only local workspace destinations after sign-in.
+  The original frontend files are unchanged.
 
-- The public site uses a point mesh with six moving markers. Each card and guide
-  has its own drawing for speech, note composition, lab analysis, prescription
-  review, referral exchange or discharge. The artwork uses local Canvas code.
-  It never reads the microphone, uploaded files or record.
-- Scrolling uses native browser behaviour. Motion can be paused, starts paused
-  with reduced motion and stops when the sign-in form has focus. In the chart,
-  still drawings keep motion separate from real recording and processing states.
-- The new documents load shared authentication, router and clinical modules.
-  Studio styles and enhancements are scoped to these documents. Changes to
-  shared element classes, IDs or route names should be tested in both UIs.
-- Recheck with keyboard, screen readers, long names, populated reports, actual
-  mobile devices and supervised staff and patient usability sessions before
-  considering a default change. No live AI or clinical validation is implied.
+## Phase 3 · Reproduce
 
-## References
+From the repository root with dependencies installed, run
+`python -m backend.synthetic.serve --port 3000`. Visit `/studio/` on this server.
+Use a seeded clinician with a selected fictional patient, then a patient account.
+No microphone, provider key or real record is needed to explore the initial pages.
 
-The [NHS task list](https://github.com/nhsuk/nhsuk-frontend/blob/main/packages/nhsuk-frontend/src/nhsuk/components/task-list/template.njk)
-informed task grouping and the [GOV.UK password input](https://github.com/alphagov/govuk-frontend/blob/main/packages/govuk-frontend/src/govuk/components/password-input/template.njk)
-informed the password control. Three.js examples for
-[paths](https://github.com/mrdoob/three.js/blob/dev/examples/webgl_geometry_extrude_splines.html)
-and [points](https://github.com/mrdoob/three.js/blob/dev/examples/webgl_points_sprites.html)
-informed the original mesh. No new runtime library or external asset is required.
+Run the following in a second shell with the same Python environment. The browser
+test needs Playwright and Chromium.
 
-## Regression checks
+```sh
+python -m pytest backend/tests --ignore=backend/tests/browser -q
+CURAI_STUDIO_URL=http://127.0.0.1:3000/studio/ python -m backend.tests.browser.check_studio
+```
 
-Run `python -m pytest backend/tests/test_studio.py backend/tests/test_site.py` for
-entry points, links, scripts and coexistence. With Playwright for Python and Chromium
-installed and the synthetic server running, run
-`python -m backend.tests.browser.check_studio`. It uses fictional accounts, checks
-mobile and desktop navigation and tests local photo selection without submission.
+The browser script checks scroll progress, parallax, all three story states in
+both directions, card visibility, filters, pause, reduced motion, mobile focus,
+account switching, return routes, the six tools, file clearing and consent reset.
+It stops on browser errors and horizontal document overflow. Static tests check
+entry points, CSP, direct links, opt-in routing and session status.
+
+For visual QA use 1440 and 390 px viewports. Check both workspace themes,
+expanded guides, empty lists, file selections, disabled actions, menu navigation
+and focus. A 320 px check covers narrow reflow. Review populated clinical cases
+and real devices separately. CareFlow is a separate shared module. Its existing
+non-admin operations request can return 403. No admin permission is added here.

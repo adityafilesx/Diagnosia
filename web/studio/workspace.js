@@ -1,164 +1,211 @@
-// Studio adds presentation to the existing router. Keep the original nodes
-// (and their submit handlers, consent checks, polling and print behaviour).
+import { signedIn } from './session.js';
+// The shared router owns patient state, permissions, forms and report generation.
+// Enhance only the current view and keep every clinical control attached.
 import { h } from '../js/care/ui.js';
 import { STAGES } from '../js/care/catalogue.js';
-import { paint } from './art.js';
 import { steps } from './steps.js';
 
-const chart = document.querySelector('#main');
+const main = document.querySelector('#main');
 const band = document.querySelector('#wristband');
-
-// The shared router reads location.hash after fetching the profile. A fragment
-// change while booting must not start an extra render with an empty profile.
-window.addEventListener('hashchange', (event) => {
+const tools = STAGES.flatMap((stage) => stage.tools.map((tool) => ({ ...tool, stage: stage.title })));
+// The router reads the latest hash on startup. Don't start a second render
+// during its asynchronous profile fetch.
+addEventListener('hashchange', (event) => {
   if (!document.querySelector('#rail a')) event.stopImmediatePropagation();
 });
-
-function jump(name, target) {
+function artwork(id) {
+  return h('span', { class: 'instrument', 'aria-hidden': 'true', 'data-shape': id });
+}
+function jump(label, target) {
+  if (!target) return null;
   return h(
     'button',
     {
+      class: 'quiet jump',
+      'aria-label': label,
       type: 'button',
-      class: 'quiet',
       onclick: () => {
         if (target.tabIndex < 0) target.tabIndex = -1;
         target.focus({ preventScroll: true });
         target.scrollIntoView({ block: 'start' });
       },
     },
-    name,
+    label,
   );
 }
-
-function decorate() {
-  const title = chart.querySelector(':scope > h1');
-  if (!title || title.dataset.styled) return;
-  title.dataset.styled = 'true';
-  const route = chart.dataset.tool;
-  const stage = STAGES.find((s) => s.tools.some((tool) => tool.id === route));
-  if (!stage) return;
-  const tool = stage.tools.find((t) => t.id === route);
-  // Reports have a fixed print layout. Leave that document alone.
-  if (chart.querySelector('.requisition')) return;
-  const art = h('canvas', { 'aria-hidden': 'true', 'data-shape': route });
-  const bar = h('div', { class: 'studio-stage no-print' }, stage.title, art);
-  title.before(bar);
-  const actions = h('div', { class: 'studio-actions no-print' });
-  const guide = h(
+function uploads(route) {
+  const input = main.querySelector('input[type=file]');
+  if (!input) return;
+  const prescription = route === 'prescription';
+  if (!prescription) input.accept = 'application/pdf,image/jpeg,image/png';
+  const consent = main.querySelector('.consent-row input');
+  const notice = main.querySelector('#no-medicine-list');
+  if (notice) input.setAttribute('aria-describedby', notice.id);
+  const clear = h(
+    'button',
+    {
+      class: 'quiet clear-files',
+      type: 'button',
+      hidden: true,
+      onclick: () => {
+        input.value = '';
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        input.focus();
+      },
+    },
+    prescription ? 'Clear photos' : 'Clear file',
+  );
+  input.closest('label').after(clear);
+  input.addEventListener('change', () => {
+    clear.hidden = !input.files.length;
+    if (consent) consent.checked = false;
+  });
+  input.closest('.sheet').classList.add('file-sheet');
+}
+function setLabel(field, text) {
+  const label = field?.closest('label');
+  if (label?.firstChild?.nodeType === Node.TEXT_NODE) label.firstChild.textContent = text;
+}
+function shortcuts(route) {
+  const find = (selector) => main.querySelector(selector);
+  switch (route) {
+    case 'diagnofast': {
+      const form = find('.queue-layout [name=form_id]');
+      const abha = find('[name=abha_id]');
+      setLabel(abha, 'ABHA ID (optional, simulated)');
+      setLabel(form, 'Specialty form');
+      return [jump('New interview', form), jump('View queue', find('.queue-toolbar input'))];
+    }
+    case 'clinscribe': {
+      const title = find('.stage-panel:has([name=encounter]) h2');
+      if (title) title.textContent = 'Set up a consultation';
+      return [jump('Consultation', find('.stage-area')), jump('Session history', find('.history-columns'))];
+    }
+    case 'lablens': {
+      uploads(route);
+      return [jump('Reports', find(':scope > .section-head')), jump('Trends', find(':scope > h2'))];
+    }
+    case 'prescription':
+      uploads(route);
+      return [jump('Go to photos', find('input[type=file]'))];
+    case 'referrals': {
+      // Only collapse a fresh, empty composer. Do not close a draft when tabs update.
+      const composer = find('#new-referral');
+      if (composer && ![...composer.querySelectorAll('textarea')].some((field) => field.value))
+        composer.open = false;
+      return [jump('Track referrals', find('.referral-lists'))];
+    }
+    case 'discharge': {
+      const destination = find('.start-panel [name=destination]');
+      setLabel(destination, 'Discharge destination');
+      if (destination) destination.placeholder = 'For example, home';
+      return [jump('View board', find('.start-panel ~ .section-head'))];
+    }
+    default:
+      return [];
+  }
+}
+function toolHeader(title, tool) {
+  const header = h(
+    'div',
+    { class: 'studio-stage no-print' },
+    h('span', { class: 'eyebrow' }, tool.stage),
+    artwork(tool.id),
+  );
+  title.before(header);
+  const help = h(
     'details',
-    { class: 'studio-help no-print' },
+    { class: 'studio-help' },
     h('summary', {}, 'How ' + tool.label + ' works'),
     h(
       'ol',
       {},
-      steps[route].map((line) => h('li', {}, line)),
+      steps[tool.id].map((line) => h('li', {}, line)),
     ),
   );
   const picker = band.querySelector('select');
-  if (picker && title.nextElementSibling?.matches('.empty') && !picker.value) {
-    actions.append(jump('Choose a patient', picker));
+  const actions = shortcuts(tool.id);
+  if (picker && !picker.value && title.nextElementSibling?.matches('.empty'))
+    actions.unshift(jump('Choose a patient', picker));
+  const intro = main.querySelector(':scope > .lede') || title;
+  intro.after(h('div', { class: 'studio-controls no-print' }, ...actions, help));
+  for (const link of main.querySelectorAll('a[href$="_hiw.html"]')) link.href = 'guide.html#' + tool.id;
+}
+// Only explicit empty states may be rendered as numeric zero. Unknown or
+// future messages must not imply that no urgent work is outstanding.
+const zeroMessages = new Set([
+  'No urgent interviews waiting',
+  'Nobody is in an interview',
+  'Every report is reviewed',
+  'No referral is overdue',
+  'No discharge task is overdue',
+]);
+function dashboard() {
+  const search = main.querySelector('.patient-list')?.parentElement.querySelector('input[type=search]');
+  if (search && !main.querySelector('.studio-find')) {
+    const shortcut = jump('Find a patient', search);
+    shortcut.classList.add('studio-find');
+    main.querySelector('h1').after(shortcut);
+    search.placeholder = 'Search by name';
   }
-  const intro = chart.querySelector(':scope > .lede') || title;
-  const strip = h('div', { class: 'studio-controls no-print' }, actions, guide);
-  intro.after(strip);
-  // Draw only a still in the active workspace. This cannot be confused with
-  // live recording, processing, acknowledgement or a saved report.
-  paint(art);
-  const queue = chart.querySelector('.queue-layout');
-  if (queue) {
-    actions.append(
-      jump('New interview', queue.lastElementChild),
-      jump('View queue', queue.firstElementChild),
-    );
-    const field = queue.querySelector('input[name=abha_id]');
-    if (field) field.placeholder = 'Simulated only';
+  for (const link of main.querySelectorAll('.tool-link:not(:has(.instrument))')) {
+    const id = link.hash.slice(2);
+    if (Object.hasOwn(steps, id)) link.prepend(artwork(id));
   }
-  const compose = chart.querySelector('#new-referral');
-  if (compose) {
-    compose.open = false;
-  }
-  const destination = chart.querySelector('input[name=destination]');
-  if (destination) destination.placeholder = 'For example, home';
-  const report = chart.querySelector('.upload-panel');
-  const files = chart.querySelector('input[type=file]');
-  if (files && (route === 'lablens' || route === 'prescription')) {
-    if (report) files.accept = 'application/pdf,image/jpeg,image/png';
-    const clear = h(
-      'button',
-      {
-        type: 'button',
-        class: 'quiet clear-files',
-        hidden: true,
-        onclick: () => {
-          files.value = '';
-          files.dispatchEvent(new Event('change', { bubbles: true }));
-          files.focus();
-        },
-      },
-      route === 'prescription' ? 'Clear photos' : 'Clear file',
-    );
-    files.closest('label').after(clear);
-    files.addEventListener('change', () => {
-      clear.hidden = !files.files.length;
-    });
-  }
-  if (report) {
-    const sections = chart.querySelectorAll(':scope > .section-head, :scope > h2');
-    sections.forEach((section) =>
-      actions.append(jump(section.querySelector('h2')?.textContent || section.textContent, section)),
-    );
-  }
-  const session = chart.querySelector('.stage-area');
-  if (route === 'clinscribe' && session) actions.append(jump('Consultation', session));
-  const history = chart.querySelector('.history-columns');
-  if (history) actions.append(jump('Session history', history));
-  const photographs = chart.querySelector('input[type=file][multiple]');
-  if (photographs) {
-    actions.append(jump('Add photos', photographs));
-    const notice = chart.querySelector('#no-medicine-list');
-    if (notice) photographs.setAttribute('aria-describedby', notice.id);
-    const consent = chart.querySelector('.consent-row input');
-    // A new selection must not inherit agreement to send the previous photos.
-    photographs.addEventListener('change', () => {
-      if (consent) consent.checked = false;
-    });
-  }
-  const board = chart.querySelector('.start-panel ~ .section-head');
-  if (board) actions.append(jump('View board', board));
-  // Two shared renderers link to the root site's legacy guides.
-  for (const link of chart.querySelectorAll('a[href$="_hiw.html"]')) {
-    link.href = 'guide.html#' + route;
+  for (const item of main.querySelectorAll('.work-item.quiet-item:not(:has(.work-count))')) {
+    // Never present a failed or unavailable count as a zero.
+    const unknown = !zeroMessages.has(item.querySelector('.muted')?.textContent);
+    if (unknown) item.classList.add('unavailable');
+    item.prepend(h('span', { class: 'work-count', 'aria-hidden': 'true' }, unknown ? '—' : '0'));
   }
 }
-
-// The dashboard populates its queue and patients asynchronously. Reuse the
-// existing search field, keeping urgent statuses intact above the list.
-function enhanceHome() {
-  const search = chart.querySelector('.patient-list')?.parentElement.querySelector('input[type=search]');
-  if (search && !chart.querySelector('.studio-find')) {
-    const button = jump('Find a patient', search);
-    button.classList.add('studio-find');
-    chart.querySelector('h1')?.after(button);
-  }
-  for (const link of chart.querySelectorAll('.tool-link:not(:has(canvas))')) {
-    const shape = link.hash.slice(2);
-    if (!Object.hasOwn(steps, shape)) continue;
-    const image = h('canvas', { 'aria-hidden': 'true', 'data-shape': shape });
-    link.prepend(image);
-    paint(image);
+function labelAccount() {
+  const link = document.querySelector('#who');
+  const name = link.querySelector('.account-name');
+  const initials = link.querySelector('.initials');
+  if (name && initials) {
+    // Separate the two inline runs for speech input as well as visually.
+    name.textContent = ' ' + name.textContent.trim();
+    link.setAttribute('aria-label', initials.textContent + name.textContent + ' account');
   }
 }
+new MutationObserver(labelAccount).observe(document.querySelector('#who'), { childList: true });
 
-new MutationObserver(() => {
-  if (chart.dataset.tool === 'home') enhanceHome();
-}).observe(chart, { childList: true, subtree: true });
-new MutationObserver(decorate).observe(chart, { childList: true });
-decorate();
-
-function identify() {
-  for (const option of band.querySelectorAll('select option[value]:not([value=""])')) {
+function render() {
+  const title = main.querySelector(':scope > h1');
+  if (!title || main.querySelector('.requisition')) return;
+  const route = main.dataset.tool;
+  if (route === 'home') {
+    dashboard();
+    return;
+  }
+  if (title.dataset.styled) return;
+  const tool = tools.find((t) => t.id === route);
+  if (!tool) return;
+  title.dataset.styled = 'true';
+  toolHeader(title, tool);
+}
+function distinguishRecords() {
+  for (const option of band.querySelectorAll('select option[value]:not([value=""]):not([data-identified])')) {
+    option.dataset.identified = 'true';
     option.textContent += ' · ' + option.value.slice(0, 8);
   }
 }
-new MutationObserver(identify).observe(band, { childList: true });
-identify();
+new MutationObserver(render).observe(main, { childList: true, subtree: true });
+new MutationObserver(distinguishRecords).observe(band, { childList: true });
+distinguishRecords();
+render();
+
+try {
+  if (await signedIn()) {
+    await import('../js/care/app.js');
+  } else {
+    location.replace('login.html?next=' + encodeURIComponent('care.html' + location.hash));
+  }
+} catch {
+  main.replaceChildren(
+    h('h1', {}, 'Workspace unavailable'),
+    h('p', { role: 'alert' }, 'Check your connection and try again.'),
+    h('button', { onclick: () => location.reload() }, 'Retry'),
+  );
+}
