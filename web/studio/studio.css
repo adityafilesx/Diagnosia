@@ -1,0 +1,788 @@
+/* Loaded after the shared Curai sheets, on Studio routes only. The semantic
+   colours for safety, warnings and draft review remain the shared tokens. */
+:root,
+:root[data-theme='light'] {
+  --bg: #f4f8fc;
+  --surface-2: #edf4fa;
+  --surface-sunken: #e7eef7;
+  --border: #d6e1ed;
+  --border-strong: #788ea8;
+  --text: #0c2542;
+  --text-muted: #465f79;
+  --accent: #144acc;
+  --accent-hover: #0c399f;
+  --accent-press: #0a328f;
+  --accent-soft: #e5efff;
+  --accent-soft-ink: #103eab;
+  --focus: #144acc;
+  --focus-halo: #165af32e;
+}
+:root[data-theme='dark'] {
+  --bg: #0d192b;
+  --surface: #132540;
+  --surface-2: #1a3350;
+  --surface-sunken: #0b1c31;
+  --border: #35516e;
+  --border-strong: #809db6;
+  --text: #eef6ff;
+  --text-muted: #bdd0e4;
+  --accent: #97bcff;
+  --accent-hover: #bad3ff;
+  --accent-soft: #203d63;
+  --accent-soft-ink: #c6ddff;
+  --accent-ink: #06172a;
+  --focus: #aaceff;
+}
+:root[data-theme],
+:root {
+  --nav: #102949;
+  --nav-ink: #f2f7ff;
+  --nav-muted: #b0c9e7;
+  --nav-active: #e6f0ff;
+  --nav-active-ink: #0f3890;
+  --radius-lg: 16px;
+  --control-h: 44px;
+  --shadow-1: 0 2px 5px #07194605;
+  --shadow-2: 0 8px 25px #0719460a;
+}
+@media screen {
+  .brand,
+  .topbar-brand,
+  .studio-word,
+  .intake-logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--text);
+    letter-spacing: -0.055em;
+    text-decoration: none;
+  }
+  .brand,
+  .brand:hover,
+  .studio-site {
+    color: white;
+  }
+  .brand img {
+    background: white;
+    border-radius: 50%;
+    padding: 3px;
+    width: 34px;
+    height: 34px;
+  }
+  .topbar-brand {
+    display: none;
+  }
+  .studio-site {
+    margin-top: auto;
+    padding: 12px;
+    font-size: 14px;
+    text-decoration: none;
+    color: var(--nav-muted);
+  }
+  .studio-site:hover {
+    color: white;
+  }
+  .studio-notice {
+    text-align: center;
+    padding: 5px 10px;
+    font-size: 13px;
+    font-weight: 550;
+    margin: 0;
+    max-width: none;
+    background: var(--accent-soft);
+    color: var(--accent-soft-ink);
+  }
+  .workspace:has(#demo-note:not([hidden])) .studio-notice {
+    display: none;
+  }
+  .rail a {
+    min-height: 42px;
+    font-size: 14px;
+    padding-inline: 12px;
+  }
+  .rail h2 {
+    font-size: 13px;
+  }
+  .sidebar {
+    gap: 24px;
+  }
+  .chart {
+    margin-inline: auto;
+    overflow-wrap: anywhere;
+    padding-top: 26px;
+  }
+  .chart > h1,
+  .auth-card h2 {
+    font-size: clamp(1.85rem, 3.1vw, 2.9rem);
+    line-height: 1.11;
+    letter-spacing: -0.052em;
+    font-weight: 590;
+  }
+  .chart > h1:focus-visible {
+    outline-offset: 6px;
+    outline-width: 2px;
+    width: fit-content;
+  }
+  .chart > .lede {
+    max-width: 74ch;
+    margin-bottom: 18px;
+  }
+  .chart h2 {
+    letter-spacing: -0.025em;
+  }
+  .sheet {
+    box-shadow: var(--shadow-1);
+  }
+  .columns {
+    grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  }
+  .work-list {
+    grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  }
+  .stages {
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  }
+  .work-item,
+  .tool-link,
+  .queue-item,
+  .sheet,
+  .record-part,
+  .stage-panel,
+  .stage-area,
+  .queue-layout > * {
+    min-width: 0;
+  }
+  .chart .empty {
+    background: var(--surface-2);
+    border: 0;
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .chart .empty strong {
+    font-size: 16px;
+  }
+  .chart .tabs .tab,
+  .topbar-actions a {
+    min-height: 44px;
+  }
+  .chart .tabs {
+    gap: 5px;
+  }
+  .chart .tabs .tab[aria-selected='true'] {
+    color: var(--accent-soft-ink);
+  }
+  .topbar {
+    background: var(--surface);
+    padding-block: 13px;
+  }
+  .wristband .facts {
+    display: block;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .wristband .name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .wristband select {
+    max-width: 234px;
+    min-height: 44px;
+  }
+  .wristband .allergy-band {
+    max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .chart .tool-link {
+    padding: 18px;
+    min-height: 120px;
+    border-radius: 16px;
+  }
+  .tool-link strong .nav-icon {
+    width: 28px;
+    height: 28px;
+  }
+  .tool-link span {
+    font-size: 14px;
+  }
+  .chart .work-item {
+    padding: 12px;
+  }
+  .today .work-item.quiet-item {
+    background: var(--surface-2);
+    border-color: transparent;
+  }
+  .patient-list .patient-row {
+    min-height: 48px;
+  }
+  .studio-stage {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--accent);
+    font-size: 14px;
+    font-weight: 600;
+    height: 38px;
+    margin-bottom: 7px;
+  }
+  .studio-stage canvas {
+    width: 100px;
+    height: 58px;
+    background: var(--accent-soft);
+    border-radius: 14px;
+  }
+  [data-theme='dark'] .studio-stage canvas {
+    background: #d4eaff;
+  }
+  .studio-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .studio-actions:empty {
+    display: none;
+  }
+  .studio-actions button.quiet {
+    min-height: 44px;
+    font-size: 14px;
+    color: var(--accent);
+  }
+  .studio-help {
+    margin: 4px 0 16px;
+    width: fit-content;
+    max-width: 66ch;
+  }
+  .studio-help summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    font-size: 14px;
+    color: var(--accent);
+  }
+  .studio-help ol {
+    margin: 0 0 16px;
+    padding-inline-start: 23px;
+  }
+  .studio-help li + li {
+    margin-top: 9px;
+  }
+  .chart :where(input, select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .chart .new-referral summary,
+  .chart .tick {
+    min-height: 44px;
+  }
+  .chart .new-referral:not([open]) {
+    background: var(--accent-soft);
+  }
+  .new-referral form.stack {
+    max-width: 780px;
+  }
+  .chart .record-layout,
+  .chart .sheet form {
+    min-width: 0;
+  }
+  .chart .queue-layout h2,
+  .stage-panel h2,
+  .upload-panel h2,
+  .start-panel h2 {
+    font-size: 1.32rem;
+  }
+  .chart .queue-layout .sheet:last-child {
+    border-color: var(--border-strong);
+  }
+  .chart .queue-layout .queue-toolbar {
+    gap: 10px;
+  }
+  .chart .queue-layout button[type='submit'] {
+    width: 100%;
+  }
+  .chart .state-track,
+  .chart .workflow-steps {
+    gap: 10px 16px;
+    flex-wrap: wrap;
+  }
+  .chart .state-track {
+    padding-block: 8px;
+  }
+  .chart .history-columns {
+    margin-top: 0;
+  }
+  .chart input[type='file'] {
+    border: 1px dashed var(--accent);
+    background: var(--accent-soft);
+    border-radius: 14px;
+    padding: 22px 16px;
+  }
+  .chart input[type='file']::file-selector-button {
+    color: var(--accent-ink);
+    background: var(--accent);
+    min-height: 44px;
+  }
+  .chart .medicine-card {
+    padding: 20px;
+  }
+  .chart .consent-row {
+    line-height: 1.65;
+    align-items: flex-start;
+    padding: 15px;
+  }
+  .chart .start-panel button.quiet[type='submit'] {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+  .chart .start-panel button.quiet[type='submit']:hover {
+    background: var(--accent-hover);
+  }
+  .chart .step-actions button {
+    min-height: 52px;
+  }
+  .auth-page {
+    grid-template-columns: 1fr 1fr;
+    margin: 0 auto;
+    max-width: 1500px;
+    padding: 28px;
+  }
+  .welcome {
+    background: var(--accent-soft);
+    border-radius: 26px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: clamp(28px, 4vw, 66px);
+    gap: 28px;
+  }
+  .welcome h1 {
+    font-size: clamp(44px, 4.5vw, 78px);
+    line-height: 1.04;
+    letter-spacing: -0.06em;
+    font-weight: 540;
+  }
+  .welcome p {
+    margin: 16px 0 0;
+    font-size: 18px;
+    color: var(--text-muted);
+  }
+  .welcome canvas {
+    width: 100%;
+    height: clamp(250px, 40vh, 500px);
+  }
+  .welcome button.quiet {
+    background: var(--surface);
+  }
+  .auth-main {
+    gap: 20px;
+    padding: 24px clamp(20px, 6vw, 108px);
+    min-width: 0;
+  }
+  .auth-card {
+    padding: 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    max-width: 450px;
+  }
+  .auth-card form.stack {
+    max-width: none;
+    gap: 12px;
+  }
+  .auth-page .input-wrapper,
+  .auth-page .stack,
+  .auth-page .auth-names,
+  .auth-page .input-wrapper input {
+    min-width: 0;
+  }
+  .auth-page :is(input, select, button[type='submit']) {
+    min-height: 51px;
+    font-size: 16px;
+  }
+  .auth-page .auth-legal,
+  .auth-page .auth-back {
+    font-size: 14px;
+  }
+  .auth-page .auth-card button.link-button {
+    min-height: 44px;
+  }
+  .auth-page .studio-word {
+    display: flex;
+  }
+  .intake-header .intake-logo img {
+    filter: none;
+    opacity: 1;
+  }
+  .intake-header .intake-logo {
+    color: var(--text);
+  }
+  .intake-page .tool-panel {
+    border-radius: 20px;
+    box-shadow: var(--shadow-2);
+  }
+  .intake-page:has(#intake-specialties:not([hidden])) #intake-journey {
+    display: none;
+  }
+  .intake-page .intake-shell {
+    padding-bottom: 54px;
+  }
+}
+@media screen and (max-width: 1160px) {
+  .topbar,
+  .wristband {
+    flex-wrap: wrap;
+  }
+  .wristband select {
+    max-width: 100%;
+    min-width: 0;
+    flex: 1 1 140px;
+  }
+  .wristband .facts {
+    font-size: 12px;
+  }
+  .wristband .initials {
+    display: none;
+  }
+}
+@media screen and (max-width: 860px) {
+  .topbar {
+    padding: 6px 12px;
+  }
+  .topbar-brand {
+    display: inline-flex;
+    gap: 5px;
+    font-size: 21px;
+  }
+  .topbar-brand img {
+    width: 25px;
+    filter: none;
+  }
+  .wristband .who-block {
+    flex: 1 1 170px;
+  }
+  .chart {
+    padding-top: 19px;
+  }
+  .auth-page {
+    display: block;
+    max-width: 540px;
+    padding: 18px;
+  }
+  .welcome {
+    padding: 0;
+    background: none;
+  }
+  .welcome > :not(.studio-word) {
+    display: none;
+  }
+  .auth-main {
+    padding: 8px 0;
+    gap: 14px;
+  }
+  .auth-back {
+    padding: 12px 0;
+  }
+  .auth-card .lede {
+    margin-bottom: 17px;
+  }
+  .studio-stage canvas {
+    width: 78px;
+    height: 46px;
+  }
+  .chart .work-list {
+    gap: 6px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .chart .work-item {
+    display: block;
+    padding: 10px;
+  }
+  .chart .work-icon,
+  .chart .work-item .row-chevron {
+    display: none;
+  }
+  .chart .work-count {
+    font-size: 18px;
+  }
+  .chart .work-label {
+    white-space: normal;
+    line-height: 1.35;
+  }
+  .chart .queue-layout form.stack {
+    gap: 12px;
+  }
+  .chart .state-track,
+  .chart .workflow-steps {
+    gap: 6px 10px;
+  }
+  .chart .tabs .tab {
+    flex-grow: 1;
+  }
+  .chart .consent-row {
+    font-size: 15px;
+  }
+  .chart .tick input {
+    flex: none;
+  }
+}
+@media screen and (max-width: 540px) {
+  .studio-notice {
+    font-size: 12px;
+  }
+  .chart .workflow-steps li {
+    gap: 5px;
+  }
+  .wristband select {
+    flex-basis: 100%;
+    width: 100%;
+    font-size: 14px;
+  }
+  .chart .work-text .muted {
+    font-size: 12px;
+  }
+  .chart .work-label {
+    font-size: 14px;
+  }
+  .chart .work-item:not(.quiet-item) {
+    border: 1px solid var(--border-strong);
+  }
+  .chart .work-list li:first-child {
+    grid-column: 1/-1;
+  }
+  .chart .sheet.today {
+    padding: 14px;
+  }
+  .chart .work-item .work-icon {
+    display: none;
+  }
+  .chart .work-text {
+    overflow: visible;
+  }
+  .chart input[type='file'] {
+    font-size: 14px;
+    padding: 12px 8px;
+  }
+  .chart .visit-strip a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 42px;
+  }
+  .topbar-actions {
+    gap: 0;
+  }
+}
+@media screen and (max-width: 380px) {
+  .auth-page .auth-names {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chart .work-list {
+    grid-template-columns: 1fr;
+  }
+  .intake-header {
+    padding-inline: 10px;
+    gap: 5px;
+  }
+  .intake-header .intake-logo {
+    font-size: 19px;
+    gap: 4px;
+  }
+}
+@media print {
+  .studio-notice,
+  .studio-site {
+    display: none;
+  }
+}
+@media screen {
+  .chart .share-codes button,
+  .chart .q-tags > * {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .chart .q-tags {
+    min-width: 0;
+  }
+  .wristband .allergy-band {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .chart .studio-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 22px;
+    align-items: flex-start;
+    margin: 0 0 22px;
+  }
+  .chart .studio-help {
+    margin: 0;
+  }
+  .studio-stage {
+    height: 24px;
+    margin-bottom: 12px;
+    position: relative;
+  }
+  .studio-stage canvas {
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: clamp(165px, 19vw, 260px);
+    height: 120px;
+    border-radius: 18px;
+  }
+  .studio-stage ~ .lede,
+  .studio-stage + h1 {
+    max-width: min(68ch, calc(100% - clamp(185px, 22vw, 300px)));
+  }
+  .studio-stage ~ .studio-controls {
+    min-height: 44px;
+  }
+  .chart[data-tool='referrals'] .studio-stage canvas,
+  .chart[data-tool='clinscribe'] .studio-stage canvas,
+  .chart[data-tool='discharge'] .studio-stage canvas {
+    background: #dcf3ee;
+  }
+  .chart[data-tool='prescription'] .studio-stage canvas {
+    background: #eeecff;
+  }
+  .chart[data-tool='home'] h1 {
+    display: inline-block;
+    vertical-align: middle;
+  }
+  .studio-find {
+    margin: 0 0 8px 20px;
+    vertical-align: middle;
+  }
+  .chart .tool-link canvas {
+    width: 100%;
+    height: 85px;
+    display: block;
+    background: #e6f0fb;
+    border-radius: 10px;
+  }
+  .chart .tool-link:has(canvas) .nav-icon {
+    display: none;
+  }
+  .chart .tool-link {
+    display: grid;
+    gap: 10px;
+  }
+  .chart .studio-stage + h1:focus-visible,
+  .chart > h1:focus-visible {
+    outline: none;
+    text-decoration: underline;
+    text-decoration-color: var(--focus);
+    text-underline-offset: 6px;
+    text-decoration-thickness: 2px;
+  }
+  .chart .studio-controls button:focus-visible,
+  .chart summary:focus-visible {
+    outline: 2px solid var(--focus);
+  }
+  .chart [tabindex='-1']:not(h1) {
+    scroll-margin-top: 16px;
+  }
+}
+@media screen and (max-width: 1040px) {
+  .studio-stage canvas {
+    width: 94px;
+    height: 54px;
+    top: -10px;
+  }
+  .studio-stage + h1 {
+    max-width: calc(100% - 106px);
+  }
+  .studio-stage ~ .lede {
+    max-width: 68ch;
+  }
+}
+@media screen and (max-width: 610px) {
+  .studio-stage {
+    margin-bottom: 9px;
+  }
+  .studio-stage canvas {
+    width: 68px;
+    height: 34px;
+    top: -6px;
+    border-radius: 9px;
+  }
+  .studio-stage + h1 {
+    max-width: 100%;
+  }
+  .studio-find {
+    margin: 4px 0 12px;
+    display: block;
+  }
+  .chart .studio-controls {
+    gap: 4px 12px;
+    margin-bottom: 12px;
+  }
+  .chart .studio-help summary {
+    font-size: 14px;
+  }
+  .chart .studio-actions button {
+    padding: 8px 12px;
+  }
+}
+@media screen and (min-width: 1060px) {
+  .chart[data-tool='prescription'] > .sheet:has(.upload-preview) {
+    display: grid;
+    grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr);
+    column-gap: 30px;
+    align-items: start;
+  }
+  .chart[data-tool='prescription'] > .sheet:has(.upload-preview) h2 {
+    align-self: end;
+  }
+  .chart[data-tool='prescription'] > .sheet:has(.upload-preview) form {
+    grid-column: 2;
+    grid-row: 1/3;
+    width: 100%;
+  }
+  .chart[data-tool='prescription'] > .sheet:has(.upload-preview) .muted {
+    grid-column: 1;
+  }
+  .chart[data-tool='referrals'] .new-referral form.stack {
+    max-width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .chart[data-tool='referrals'] .new-referral form.stack > :not(label),
+  .chart[data-tool='referrals'] .new-referral form.stack > label:has(textarea) {
+    grid-column: 1/-1;
+  }
+  .chart[data-tool='referrals'] .new-referral form.stack > label {
+    min-width: 0;
+  }
+  .chart[data-tool='lablens'] .upload-panel form {
+    max-width: none;
+  }
+}
+@media screen and (max-width: 540px) {
+  .chart .studio-controls {
+    margin-bottom: 8px;
+  }
+  .chart .studio-help summary {
+    font-size: 13px;
+  }
+  .chart .studio-help {
+    margin: 0;
+  }
+  .chart .studio-actions button.quiet {
+    font-size: 13px;
+  }
+  .chart[data-tool='prescription'] .workflow-steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .chart[data-tool='prescription'] .workflow-steps li {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+}
