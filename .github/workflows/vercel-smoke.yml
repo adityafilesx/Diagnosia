@@ -2,49 +2,39 @@ name: Check Curai on Vercel
 on:
   push:
     branches: [main]
-    paths: [web/**, vercel.json, scripts/build-vercel.mjs, .github/workflows/vercel-smoke.yml]
+    paths: [web/**, vercel.json, scripts/build-vercel.mjs, scripts/check-vercel.mjs, .github/workflows/vercel-smoke.yml]
   workflow_dispatch:
+    inputs:
+      domain:
+        description: Public production hostname from Vercel, without https://
+        required: true
+        type: string
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 4
+    env:
+      VERCEL_PROJECT_PRODUCTION_URL: ${{ inputs.domain || vars.VERCEL_PROJECT_PRODUCTION_URL }}
+      EXPECTED_REVISION: ${{ github.sha }}
     steps:
-      - name: Verify the deployed Curai homepage and assets without a session
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify static output before checking the live release
         run: |
-          # Vercel starts its deployment concurrently with this job. Wait for
-          # this revision, then follow its canonical link to the public site.
-          node --input-type=module <<'JS'
-          import { setTimeout as wait } from 'node:timers/promises';
-          const site = 'https://diagnosia-adityagms567-3809s-projects.vercel.app';
-          const get = async url => {
-            const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(8000) });
-            if (response.status !== 200) throw Error(url + ' returned ' + response.status);
-            return response.text();
-          };
-          const verify = html => {
-            if (!html.includes('<title>Curai</title>') || !html.includes('class="hero-heading">Healthcare that is')
-                || !html.includes('content="' + process.env.GITHUB_SHA + '"')) throw Error('Waiting for Curai build');
-          };
-          for (let attempt = 0; ; attempt++) {
-            try {
-              const home = await get(site + '/');
-              verify(home);
-              const url = new URL(home.match(/rel="canonical" href="([^"]+)"/)[1]);
-              if (url.protocol !== 'https:' || !url.hostname.endsWith('.vercel.app')) throw Error('Unexpected domain');
-              verify(await get(url.href));
-              if (!(await get(url.origin + '/css/index.css')).includes('.hero-heading')) throw Error('Missing styles');
-              if (!(await get(url.origin + '/login.html')).includes('read-only')) throw Error('Missing preview notice');
-              console.log('::notice title=Verified public Curai frontend::' + url.href);
-              break;
-            } catch (err) {
-              if (attempt >= 10) {
-                console.log('::error::' + err.message);
-                throw err;
-              }
-              await wait(8000);
-            }
-          }
-          JS
+          VERCEL_GIT_COMMIT_SHA="$GITHUB_SHA" node scripts/build-vercel.mjs
+          grep -q 'class="hero-heading">Healthcare that is' dist/index.html
+          grep -q "$GITHUB_SHA" dist/index.html
+          grep -q 'read-only' dist/login.html
+          test -s dist/css/index.css
+          test ! -e dist/backend
+      - name: Verify the live release on the configured public domain
+        if: env.VERCEL_PROJECT_PRODUCTION_URL != ''
+        run: RELEASE_RETRIES=10 node scripts/check-vercel.mjs
+      - name: Report missing public hostname
+        if: env.VERCEL_PROJECT_PRODUCTION_URL == ''
+        run: echo "::notice::Only the build was checked. Set the VERCEL_PROJECT_PRODUCTION_URL repository variable to enable the public check."
