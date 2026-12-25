@@ -2,8 +2,15 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "",
-  "buildCommand": "",
-  "outputDirectory": "web",
+  "buildCommand": "node scripts/build-vercel.mjs",
+  "outputDirectory": "dist",
+  "redirects": [
+    {
+      "source": "/:page(care|dashboard|diagnofast|prescription_analyzer|intake|slot).html",
+      "destination": "/login.html",
+      "permanent": false
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",

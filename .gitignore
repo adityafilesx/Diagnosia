@@ -42,3 +42,7 @@ Prescriptions*.pdf
 
 # Test audio
 sarvam_first_call.wav
+
+# Vercel frontend build
+/dist/
+/.vercel/
