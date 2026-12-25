@@ -24,6 +24,9 @@ for (const page of pages) {
     const origin = new URL('https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL).origin;
     html = html.replace('</head>', '<link rel="canonical" href="' + origin + '/">\n   </head>');
   }
+  if (page === 'index.html' && /^[a-f0-9]{40}$/.test(process.env.VERCEL_GIT_COMMIT_SHA)) {
+    html = html.replace('</head>', '<meta name="revision" content="' + process.env.VERCEL_GIT_COMMIT_SHA + '">\n   </head>');
+  }
   for (const [, path] of html.matchAll(/<script src="(?:\.\/)?(js\/[\w.-]+\.js)"/g)) {
     cpSync('web/' + path, output + '/' + path);
   }
