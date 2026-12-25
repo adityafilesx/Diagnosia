@@ -22,6 +22,14 @@ for (const page of pages) {
   }
   if (page === 'index.html' && process.env.VERCEL_PROJECT_PRODUCTION_URL) {
     const origin = new URL('https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL).origin;
+    // Team aliases can require SSO. Give the project owner a way to open
+    // and copy the public URL without hardcoding a domain in the repository.
+    writeFileSync(output + '/live.html', `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Open Curai</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="refresh" content="0;url=${origin}/"></head>
+<body><a href="${origin}/">Open the public Curai homepage</a></body></html>`);
     html = html.replace('</head>', '<link rel="canonical" href="' + origin + '/">\n   </head>');
   }
   if (page === 'index.html' && /^[a-f0-9]{40}$/.test(process.env.VERCEL_GIT_COMMIT_SHA)) {
